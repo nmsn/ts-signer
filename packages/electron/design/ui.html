@@ -1094,9 +1094,16 @@ kbd{font-family:var(--mono);font-size:10px;color:var(--text-3);background:rgba(2
                 <div class="row">
                   <div>
                     <div class="row-title">清空历史记录</div>
-                    <div class="row-sub">删除 history.sqlite 中的所有运行记录，保留配置与登录状态</div>
+                    <div class="row-sub">删除所有运行记录与观察到的回复，保留调度检查点、配置与登录状态</div>
                   </div>
                   <button class="btn btn-sm btn-danger">清空历史</button>
+                </div>
+                <div class="row">
+                  <div>
+                    <div class="row-title">重置调度检查点</div>
+                    <div class="row-sub">清空「今日已签」标记，下一次调度会立即再跑一轮，历史记录保留</div>
+                  </div>
+                  <button class="btn btn-sm btn-danger">重置检查点</button>
                 </div>
               </div>
             </div>

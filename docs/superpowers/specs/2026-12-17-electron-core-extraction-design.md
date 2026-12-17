@@ -120,6 +120,92 @@ CLI 不是「写了一半」，而是 **v1 领域闭环已完成，产品层尚�
 
 `shared` 保持零 Node 依赖，只放纯类型、zod、常量。`core` 和 `electron` 都依赖它，renderer 也只依赖它。
 
+### 2.4 数据存放与清理
+
+#### 2.4.1 三类数据，三个位置
+
+| 类别 | 位置 | 能否删除 | 说明 |
+|---|---|---|---|
+| 业务数据（workdir） | 默认 `~/.ts-signer/`，可在设置中更改 | 只能由用户显式清空 | config、history、session、credentials、多账号 profile |
+| 应用状态 | Electron `userData`（macOS `~/Library/Application Support/ts-signer`） | 可随时删除，不备份 | 窗口位置、主题、上次页面、日志环形缓冲、更新缓存 |
+| 程序本体 | `process.resourcesPath`（asar 内） | 只读 | 不写入任何数据 |
+
+决策：**默认 workdir 保持 `~/.ts-signer`，与 CLI 完全一致**，不做迁移。理由：零迁移成本、CLI 与 Electron 共用同一份数据、路径可预期、可用 CLI 直接排查。
+
+用户在设置里选择的 workdir 路径写入 Electron 的 `settings.json`（位于 `userData`），**不写进 workdir 自身**，避免配置自己引用自己。
+
+禁止写入应用安装目录：打包后 `app.asar` 只读，签名 / 公证的 app 也不能在运行时改写自己的 bundle。
+
+#### 2.4.2 目录树
+
+```
+~/.ts-signer/                        ← workdir（业务数据，可备份、可迁移）
+├── config.json                      # 调度 + 群组 + 动作 + 确认规则
+├── history.sqlite                   # 签到历史 + 调度检查点（0600）
+├── history.sqlite-journal           # 临时 side 文件，正常关闭后不残留
+├── state.json                       # 旧版遗留，仅作迁移备份
+├── credentials.json                 # apiId/apiHash（0600，可选）
+├── session/                         # MTCute 会话（0700）
+│   └── telegram.session             # 登录凭证，敏感
+├── workdir.lock                     # 新增：防 CLI 与 Electron 同时调度
+└── accounts/<profile>/              # 多账号，各自一套上述文件
+```
+
+#### 2.4.3 `history.sqlite` 存什么
+
+schema `user_version = 1`，四张表，全部为本地单文件、无网络：
+
+| 表 | 内容 |
+|---|---|
+| `sign_state` | 单行调度检查点：`last_signed_date`、`last_signed_at` |
+| `sign_runs` | 轮次：id、开始 / 结束时间、触发方式、执行状态 |
+| `sign_run_chats` | 每轮每群：chat_id、名称、序号、耗时、动作状态、确认状态、错误摘要 |
+| `sign_run_replies` | 发送后 10 秒窗口内观察到的消息：发送者类别、是否直接回复、文本（截断 2000 字） |
+
+明确不存：签到发送的文本、按钮 callback 数据、API 凭据、Telegram session。
+
+`session/telegram.session` 虽然也是 SQLite 文件，但它是 MTCute 的**登录凭证**，与历史无关：删它会掉登录，删 `history.sqlite` 只丢历史。
+
+#### 2.4.4 删除行为
+
+- **不随应用卸载删除**：workdir 在应用之外，删除 / 重装 Electron 不影响 `~/.ts-signer/`。
+- 只在两种情况消失：设置页「清空历史」、或用户手动删文件。
+- 首版无自动清理，数据只增不减；按当前量级文件很小。
+
+#### 2.4.5 两个必须分开的操作
+
+调度检查点和历史在同一个文件里，所以「清空历史」不能顺手把检查点也删了，否则调度器会认为今天还没签而再跑一轮。
+
+| 操作 | `sign_runs` | `sign_run_chats` | `sign_run_replies` | `sign_state` | config / session |
+|---|---|---|---|---|---|
+| 清空历史 | 删除 | 级联删除 | 级联删除 | **保留** | 保留 |
+| 重置调度检查点 | 保留 | 保留 | 保留 | **清空为 NULL** | 保留 |
+| 删除账号 profile | 随目录删除 | 随目录删除 | 随目录删除 | 随目录删除 | 随目录删除 |
+| 卸载应用 | 不变 | 不变 | 不变 | 不变 | 不变 |
+
+行为差异：
+
+- **清空历史**后：历史 / 图表为空，但今天不会重跑，因为检查点还在。
+- **重置调度检查点**后：`last_signed_date` 为 `NULL`，`needSign()` 立即返回 `true`，下一个 tick 就会再跑一轮（当天可能重复签到）。因此必须二次确认，并在文案里说明「今日可能再次执行」。
+- 级联依赖 `PRAGMA foreign_keys = ON`（当前实现已开启）；清空后可选 `VACUUM` 回收空间。
+
+需要的 core API（当前未实现，Electron 设置页依赖它）：
+
+```ts
+interface SignHistoryStore {
+  // 只清历史，保留调度检查点
+  clearHistory(options?: { before?: Date }): void;
+  // 只重置检查点，保留历史
+  resetCheckpoint(): void;
+}
+```
+
+#### 2.4.6 保留策略与备份
+
+- v1 不做自动清理；后续可加 `retention_days` 设置，按 `started_at` 删除旧轮次。
+- 备份 / 迁移：整目录拷贝即可；`history.sqlite` 可直接用 `sqlite3` 打开，也可导出 CSV。
+- 敏感数据只有 `session/` 与 `credentials.json`；分享排查信息时只提供 `history.sqlite` 的导出，不要打包整个 workdir。
+
 ## 3. 从 CLI 提取到 core 的清单
 
 ### 3.0 总表
@@ -812,6 +898,9 @@ export function getDailyStats(options?: StatsOptions): DailyStat[];
 export function getChatStats(options?: { chatId?: string }): ChatStat[];
 export function getChatTimeline(chatId: string, limit?: number): ChatTimelinePoint[];
 export function exportRunsCsv(filter?: RunFilter): string;
+// 见 §2.4.5：两个操作必须分开
+clearHistory(options?: { before?: Date }): void;
+resetCheckpoint(): void;
 
 // core/confirmation.ts
 export function evaluateReplies(replies: SignReply[], expectation?: Expectation): EvaluationResult;
