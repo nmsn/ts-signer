@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@mtcute/node": "^0.32.4",
-    "better-sqlite3": "12.11.1",
+    "better-sqlite3": "13.2.0",
     "croner": "^10.0.1",
     "zod": "^4.6.7"
   }

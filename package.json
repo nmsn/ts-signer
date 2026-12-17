@@ -5,6 +5,11 @@
     "node": ">=24"
   },
   "packageManager": "pnpm@9.15.0",
+  "pnpm": {
+    "overrides": {
+      "@mtcute/node>better-sqlite3": "13.2.0"
+    }
+  },
   "scripts": {
     "build": "pnpm -r --if-present run build",
     "test": "pnpm -r --if-present run test",
