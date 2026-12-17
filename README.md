@@ -15,7 +15,7 @@ Inspired by the Python [tg-signer](https://github.com/nmsn/tg-signer) project, v
 |---------|------|-----|
 | [`packages/core`](packages/core) (`@ts-signer/core`) | Config, MTCute client, scheduler, actions, storage | Implemented |
 | [`packages/cli`](packages/cli) (`@ts-signer/cli`) | CLI entry (`ts-signer` bin) | Implemented |
-| [`packages/electron`](packages/electron) (`@ts-signer/electron`) | Desktop shell | **Placeholder only** — see [design doc §10](docs/superpowers/specs/2026-10-14-ts-signer-design.md#10-后续计划不在-v1-实现) |
+| [`packages/electron`](packages/electron) (`@ts-signer/electron`) | Electron desktop shell | Phase 0 shell; see [Electron design](docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md) |
 
 Design and scope: [`docs/superpowers/specs/2026-10-14-ts-signer-design.md`](docs/superpowers/specs/2026-10-14-ts-signer-design.md).
 
@@ -99,6 +99,17 @@ pnpm --filter @ts-signer/cli exec node ./dist/cli.js login
 ```
 
 Other root scripts: `pnpm test`, `pnpm build`.
+
+## Electron development
+
+```bash
+pnpm --filter @ts-signer/electron dev
+pnpm --filter @ts-signer/electron package:mac
+```
+
+Electron uses Node.js 24 in the main process, React in the renderer, and the shared core package. The macOS arm64 packaging command creates a local app directory and runs Phase 0 startup checks. The desktop app is designed to use `~/.ts-signer` so it can share data with the CLI as core integration proceeds. The Electron package README lists its build and Phase 0 test commands.
+
+The local `.app` is unsigned and is intended for development verification. Distribution signing and notarization are later release tasks.
 
 Timezone for “today” checks: set `TZ` (e.g. `TZ=Asia/Shanghai`) if needed.
 

@@ -3,6 +3,8 @@ node_modules/
 
 # Build
 dist/
+packages/electron/out/
+packages/electron/release/
 *.tsbuildinfo
 
 # Dev / local Telegram workdirs (sessions & credentials — never commit)

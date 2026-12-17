@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "sign_at": "0 8 * * *",
+  "random_seconds": 0,
+  "sign_interval": 1,
+  "chats": [
+    {
+      "chat_id": -1001234567890,
+      "name": "Phase 0 fixture",
+      "delete_after": null,
+      "action_interval": 1,
+      "actions": [
+        {
+          "type": "send_text",
+          "text": "签到"
+        }
+      ]
+    }
+  ]
+}

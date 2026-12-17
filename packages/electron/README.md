@@ -1,8 +1,12 @@
 # @ts-signer/electron
 
-Desktop shell for ts-signer (post-v1).
+Phase 0 provides the Electron main/preload/React renderer shell and verifies the actual desktop IPC bridge, SQLite history, MTCute session storage, and a local macOS arm64 app bundle.
 
-- Design analysis: [`docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md`](../../docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md)
-- UI mockup: [`design/ui.html`](./design/ui.html) — open directly in a browser; supports `?page=dashboard|groups|history|charts|settings` for deep links.
+```bash
+pnpm --filter @ts-signer/electron dev
+pnpm --filter @ts-signer/electron typecheck
+pnpm --filter @ts-signer/electron test
+pnpm --filter @ts-signer/electron package:mac
+```
 
-This package will depend on `@ts-signer/core` (never duplicate signing logic).
+The UI prototype remains available at [`design/ui.html`](./design/ui.html). The local app bundle is unsigned and intended for development verification. Distribution signing and notarization remain release tasks. The Phase 0 sequence and later implementation scope are documented in [`docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md`](../../docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md).

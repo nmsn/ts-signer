@@ -1,12 +1,12 @@
 # Electron 桌面版开发设计
 
-2026-12-17 复审，按 §5 开工。
+2026-12-17 复审并启动。Phase 0 已在本机完成。
 
 [CLI v1 设计](./2026-10-14-ts-signer-design.md) · [SQLite 历史设计](./2026-11-17-sqlite-sign-history-design.md) · [已选定的 Linear 风格原型](../../../packages/electron/design/ui.html)
 
 ## 1. 项目基线与首版范围
 
-CLI 已有登录与 profile、群组配置向导、定时及手动运行、发文本与点按钮、SQLite 历史与回复观测。Electron 包当前提供静态原型。原型中的数字、确认状态和积分都是示例，真实界面的口径见 §3.5。
+CLI 已有登录与 profile、群组配置向导、定时及手动运行、发文本与点按钮、SQLite 历史与回复观测。Electron Phase 0 已建立 main、preload 和 React renderer，接入 core 并验证开发态与本地 app 启动。原型中的数字、确认状态和积分都是示例，真实界面的口径见 §3.5。
 
 | 现有模块 | 可复用能力 | 首版需要补齐 |
 |---|---|---|
@@ -16,7 +16,7 @@ CLI 已有登录与 profile、群组配置向导、定时及手动运行、发�
 | `core/store.ts` | 轮次、群结果、回复、旧检查点导入 | 可测试的升级、动作明细、分页与统计 |
 | `cli/cli.ts`、`cli/wizard.ts` | CLI 命令与配置交互 | 提取资源编排、批量输入与群组配置合并逻辑 |
 
-本次本机基线为 macOS arm64、Node `24.16.0`、pnpm `9.15.0`。`pnpm build` 通过，`pnpm test` 通过 47 项。SQLite 临时库创建、写入轮次、读取历史和检查点通过。现有 `store.test.ts` 覆盖旧 JSON store，SQLite 迁移与清理仍需加入正式回归。
+本次本机基线为 macOS arm64、Node `24.16.0`、Electron `45.6.1`、pnpm `9.15.0`。`pnpm build`、Electron TypeScript 检查和 `pnpm test` 通过。Electron 集成测试覆盖 electron-vite 开发态与打包 app 的 renderer→preload→main 调用、core/native sqlite 加载、SQLite 历史/检查点重开、MTCute session 初始化，以及 v1 config 和旧 `state.json` 导入。清理与 schema v2 迁移留在 Phase 1。
 
 | 首版功能 | 交付范围 |
 |---|---|
@@ -217,15 +217,15 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 | 隔离副本中为 Electron `45.6.1` 重编译 `12.11.1` | 构建因 V8 接口 `GetPrototypeV2`、`HolderV2` 不匹配而失败 |
 | 隔离 workspace 中通过 pnpm 定向覆盖，让 core 和 MTCute 同时解析到 `better-sqlite3@13.2.0` 的 Node-API 预构建产物 | `pnpm build` 和 47 项测试通过，两种运行时均通过历史写入/查询与 MTCute 本地 session 初始化 |
 
-工作区已将 core 的直接依赖和根 `pnpm.overrides` 的 `@mtcute/node>better-sqlite3` 统一到 `13.2.0`。用 `12.11.1` 创建临时历史库和会话库，升级后通过 Node 与 Electron Node 模式验证历史、检查点和会话可读。当前验证平台为本机 macOS arm64，实际 main/preload 与打包产物由 Phase 0 验收。[Electron 原生模块指南](https://www.electronjs.org/docs/latest/tutorial/using-native-node-modules)、[Electron 45.6.1 版本说明](https://releases.electronjs.org/release/v45.6.1)、[better-sqlite3 13.2.0](https://github.com/WiseLibs/better-sqlite3/releases/tag/v13.2.0)
+工作区已将 core 的直接依赖和根 `pnpm.overrides` 的 `@mtcute/node>better-sqlite3` 统一到 `13.2.0`。用 `12.11.1` 创建临时历史库和会话库，升级后通过 Node、Electron Node 模式和打包后的 macOS app 验证历史、检查点与会话可读。Phase 0 将本机 Electron 锁定为 `45.6.1`。该版本在本机已有可复用的安装缓存，`45.8.0` 下载 CDN 的 TLS 请求在当前环境失败。当前验证平台为 macOS arm64。[Electron 原生模块指南](https://www.electronjs.org/docs/latest/tutorial/using-native-node-modules)、[Electron 45.6.1 版本说明](https://releases.electronjs.org/release/v45.6.1)、[better-sqlite3 13.2.0](https://github.com/WiseLibs/better-sqlite3/releases/tag/v13.2.0)
 
-打包选用 electron-builder。让 main 正确解析 workspace core 和外部依赖，检查 MTCute 所需资产及 `.node` 预构建产物在安装包中的位置，原生库放在 ASAR 外。若要针对某运行时重编译，使用隔离的打包依赖目录，并对宿主 Node 的 CLI 重跑测试。
+打包选用 electron-builder。main 正确解析 workspace core 和外部依赖。打包 smoke 已通过 main/preload 桥接调用 @ts-signer/core，core 导入同时加载 MTCute 与原生 SQLite 模块。原生库配置为 ASAR 外，并由 Phase 0 本机 app 启动测试覆盖。若要针对某运行时重编译，使用隔离的打包依赖目录，并对宿主 Node 的 CLI 重跑测试。
 
 ## 5. 开工顺序与验收
 
 | 阶段 | 实施任务 | 通过条件 |
 |---|---|---|
-| Phase 0 技术验证 | 建立最小 Electron main/preload。选择稳定受支持的版本，固化原生依赖解析。加入 v1 配置、历史和旧 `state.json` 测试样本 | 同一 checkout 中 `pnpm build` 和 `pnpm test` 通过。开发模式和本地 `.app` 均能在临时目录打开历史库及初始化 MTCute session，preload 可与 main 通信 |
+| Phase 0 技术验证 | 完成。建立 Electron main/preload/React shell，锁定 Electron/Vite 版本和原生依赖解析，加入 v1 config/state fixtures | pnpm build、Electron typecheck、51 项测试和 macOS package smoke 通过。electron-vite 开发态与本机 arm64 app 均能调用 main/preload，core 可读历史和初始化 MTCute session。macOS 产物未签名，只用于本机验证 |
 | Phase 1 共用 core | 接入 profile 锁和资源生命周期，提取非终端登录和运行，补充配置/历史升级、事件与查询 | CLI 行为通过回归。同 profile 双进程互斥，取消与崩溃保留已持久化结果，旧数据可读，清理操作按 §2.4.5 验证 |
 | Phase 2 桌面首版 | 完成登录、群组、调度、日志、历史和动作折线图，制作 macOS arm64 安装包 | 用临时 workdir 或专用档案走完整链路。大量群组可搜索、筛选、滚动。安装包重启后仍可打开历史，各页面的数值与查询结果一致 |
 | Phase 3 后续能力 | 单独确认回复规则、积分、按群重跑与后台分发体验 | 用代表性回复样本定义确认口径，为分发和后台功能分别建立可复现的验收步骤 |
@@ -236,4 +236,4 @@ Phase 1 和 Phase 2 至少覆盖以下场景。
 - **运行**覆盖手动和定时冲突、CLI 与 Electron 争用目录、睡眠唤醒、运行中修改配置、取消、进程异常退出和认证失效。使用假 Telegram bridge、可控时钟与临时 SQLite 库校验，检查只在整轮动作成功时推进检查点。
 - **桌面**覆盖成功登录与 2FA、错误或过期验证码、登录取消、从已有配置启动、切换账号、500 个模拟群组、重启后查询和拒绝来自过期窗口或不可信 frame 的写操作。正式打包前在专用 Telegram 测试档案验收一次完整登录和手动运行。
 
-首个开发任务是把 Phase 0 的原生验证接入仓库，固定 Electron 构建方式和依赖版本。CLI 继续作为共享数据和签到行为的回归入口。
+Phase 0 壳与本机打包验证已接入仓库。下一阶段按 Phase 1 顺序接入 profile 锁、运行时生命周期、登录回调和历史查询。CLI 继续作为共享数据和签到行为的回归入口。

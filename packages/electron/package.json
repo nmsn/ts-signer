@@ -1,7 +1,56 @@
 {
   "name": "@ts-signer/electron",
-  "version": "0.0.0",
+  "productName": "ts-signer",
+  "version": "0.1.0",
   "private": true,
-  "description": "Placeholder — Electron UI is post-v1 (see docs/superpowers/specs §10)",
-  "engines": { "node": ">=24" }
+  "description": "Desktop application for ts-signer",
+  "type": "module",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "test": "pnpm --filter @ts-signer/core build && pnpm build && vitest run",
+    "typecheck": "tsc --noEmit",
+    "package:mac": "pnpm build && electron-builder --mac --arm64 --dir && vitest run src/phase0-smoke.test.ts"
+  },
+  "dependencies": {
+    "@ts-signer/core": "workspace:^",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.1",
+    "electron-vite": "6.0.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "3.2.7"
+  },
+  "build": {
+    "appId": "com.nmsn.ts-signer",
+    "productName": "ts-signer",
+    "directories": {
+      "output": "release"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "files": [
+      "out/**/*"
+    ],
+    "asarUnpack": [
+      "**/prebuilds/darwin-arm64.node"
+    ],
+    "mac": {
+      "identity": null,
+      "target": [
+        "dir"
+      ]
+    }
+  }
 }

@@ -1,0 +1,393 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { createServer } from "node:net";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import fs from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+const require = createRequire(import.meta.url);
+const electronBinary = require("electron") as string;
+const packageRoot = fileURLToPath(new URL("../", import.meta.url));
+const electronViteCli = path.join(
+  packageRoot,
+  "node_modules/electron-vite/bin/electron-vite.js",
+);
+const coreEntry = path.resolve(packageRoot, "../core/dist/index.js");
+const versionOneFixture = path.resolve(packageRoot, "test/fixtures/v1-workdir");
+const packagedAppExecutable = path.resolve(
+  packageRoot,
+  "release/mac-arm64/ts-signer.app/Contents/MacOS/ts-signer",
+);
+const runningChildren: ChildProcess[] = [];
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  for (const child of runningChildren.splice(0)) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    terminateProcessTree(child, "SIGTERM");
+    await Promise.race([
+      new Promise<void>((resolve) => child.once("exit", () => resolve())),
+      delay(3_000).then(() => {
+        terminateProcessTree(child, "SIGKILL");
+      }),
+    ]);
+  }
+  await Promise.all(
+    temporaryDirectories.splice(0).map((directory) =>
+      fs.rm(directory, { recursive: true, force: true }),
+    ),
+  );
+});
+
+describe("Electron Phase 0", () => {
+  it("starts a renderer that can call an allowlisted main-process method through preload", async () => {
+    const browserWindowResult = await launchDesktopSmoke(electronBinary, packageRoot);
+
+    expect(browserWindowResult.appName).toBe("ts-signer");
+    expect(browserWindowResult.version).toBe("0.1.0");
+    expect(browserWindowResult.coreVersion).toBe("0.1.0");
+    expect(browserWindowResult.electronVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(browserWindowResult.exposesNodeGlobals).toBe(false);
+  }, 30_000);
+
+  it("starts the electron-vite development server with a live preload bridge", async () => {
+    const appInfo = await launchDevelopmentSmoke();
+
+    expect(appInfo.appName).toBe("ts-signer");
+    expect(appInfo.coreVersion).toBe("0.1.0");
+    expect(appInfo.exposesNodeGlobals).toBe(false);
+  }, 30_000);
+
+  it.skipIf(process.platform !== "darwin" || !existsSync(packagedAppExecutable))(
+    "opens the packaged app and resolves core with its native sqlite module",
+    async () => {
+      const appInfo = await launchDesktopSmoke(packagedAppExecutable);
+
+      expect(appInfo.appName).toBe("ts-signer");
+      expect(appInfo.coreVersion).toBe("0.1.0");
+      expect(appInfo.electronVersion).toMatch(/^45\.6\.1$/);
+      expect(appInfo.exposesNodeGlobals).toBe(false);
+    },
+    30_000,
+  );
+
+  it("opens history and an MTCute session with the same native sqlite driver in Electron", async () => {
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-storage-");
+    const script = `
+      import assert from "node:assert/strict";
+      import fs from "node:fs";
+      import path from "node:path";
+      import { pathToFileURL } from "node:url";
+
+      const core = await import(pathToFileURL(process.env.TS_SIGNER_CORE_ENTRY).href);
+      const workdir = process.env.TS_SIGNER_TEST_WORKDIR;
+      const at = new Date("2026-12-17T00:00:00.000Z");
+      fs.cpSync(process.env.TS_SIGNER_V1_FIXTURE, workdir, { recursive: true });
+      const config = core.loadConfig(workdir);
+      assert.equal(config.sign_at, "0 8 * * *");
+      assert.equal(config.chats[0].chat_id, -1001234567890);
+      const store = new core.SqliteSignRecordStore(workdir);
+      assert.deepEqual(store.load(), {
+        last_signed_date: "2026-12-16",
+        last_signed_at: "2026-12-16T23:00:00.000Z",
+      });
+      const chat = {
+        chatId: "-1001234567890",
+        chatName: "Electron smoke fixture",
+        position: 0,
+        success: true,
+        actions: [],
+        replies: [],
+      };
+      const runId = store.beginRun(at, "manual");
+      store.recordChat(runId, chat, at, at);
+      store.finishRun(runId, { skipped: false, success: true, chats: [chat] }, at);
+      const [run] = store.listRuns(1);
+      assert.equal(run.executionStatus, "success");
+      assert.equal(run.chats[0].chatId, chat.chatId);
+      assert.equal(store.load().last_signed_at, at.toISOString());
+      store.close();
+
+      const reopenedStore = new core.SqliteSignRecordStore(workdir);
+      assert.equal(reopenedStore.listRuns(1)[0].chats[0].chatName, chat.chatName);
+      reopenedStore.close();
+
+      const client = core.createTelegramClient(workdir);
+      await client.prepare();
+      await client.destroy();
+      assert.ok(fs.existsSync(path.join(workdir, "session", "telegram.session")));
+      console.log("PHASE0_CORE_SMOKE_OK");
+    `;
+    const result = spawnSync(electronBinary, ["-e", script], {
+      encoding: "utf8",
+      timeout: 20_000,
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        TS_SIGNER_CORE_ENTRY: coreEntry,
+        TS_SIGNER_V1_FIXTURE: versionOneFixture,
+        TS_SIGNER_TEST_WORKDIR: workdir,
+        TG_API_ID: "1",
+        TG_API_HASH: "0".repeat(32),
+      },
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("PHASE0_CORE_SMOKE_OK");
+  }, 25_000);
+});
+
+async function launchDesktopSmoke(
+  executable: string,
+  appPath?: string,
+): Promise<Awaited<ReturnType<typeof callRendererBridge>>> {
+  const userDataPath = await makeTemporaryDirectory("ts-signer-electron-ui-");
+  const remoteDebuggingPort = await getAvailablePort();
+  const args = [
+    "--no-sandbox",
+    "--disable-gpu",
+    "--remote-allow-origins=*",
+    `--remote-debugging-port=${remoteDebuggingPort}`,
+    `--user-data-dir=${userDataPath}`,
+    ...(appPath ? [appPath] : []),
+  ];
+  const child = spawn(executable, args, {
+    cwd: packageRoot,
+    detached: process.platform !== "win32",
+    env: {
+      ...process.env,
+      TS_SIGNER_SMOKE_TEST: "1",
+      TS_SIGNER_SMOKE_USER_DATA: userDataPath,
+    },
+  });
+  runningChildren.push(child);
+
+  const output: string[] = [];
+  child.stdout?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
+  child.stderr?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
+  const target = await waitForRendererTarget(
+    child,
+    remoteDebuggingPort,
+    () => output.join(""),
+  );
+  try {
+    return await callRendererBridge(target.webSocketDebuggerUrl);
+  } catch (error) {
+    throw new Error(`${String(error)}\n${output.join("")}`);
+  }
+}
+
+async function launchDevelopmentSmoke(): Promise<
+  Awaited<ReturnType<typeof callRendererBridge>>
+> {
+  const userDataPath = await makeTemporaryDirectory("ts-signer-electron-dev-");
+  const remoteDebuggingPort = await getAvailablePort();
+  const child = spawn(
+    process.execPath,
+    [electronViteCli, "dev", "--remoteDebuggingPort", String(remoteDebuggingPort)],
+    {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: {
+        ...process.env,
+        TS_SIGNER_SMOKE_TEST: "1",
+        TS_SIGNER_SMOKE_USER_DATA: userDataPath,
+      },
+    },
+  );
+  runningChildren.push(child);
+
+  const output: string[] = [];
+  child.stdout?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
+  child.stderr?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
+  const target = await waitForRendererTarget(
+    child,
+    remoteDebuggingPort,
+    () => output.join(""),
+  );
+  try {
+    return await callRendererBridge(target.webSocketDebuggerUrl);
+  } catch (error) {
+    throw new Error(`${String(error)}\n${output.join("")}`);
+  }
+}
+
+function terminateProcessTree(
+  child: ChildProcess,
+  signal: NodeJS.Signals,
+): void {
+  if (child.pid && process.platform !== "win32") {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {}
+    return;
+  }
+  child.kill(signal);
+}
+
+async function makeTemporaryDirectory(prefix: string): Promise<string> {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+async function getAvailablePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+  return address.port;
+}
+
+async function waitForRendererTarget(
+  child: ChildProcess,
+  port: number,
+  getOutput: () => string,
+): Promise<{ webSocketDebuggerUrl: string }> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Electron exited before creating a window. ${getOutput()}`);
+    }
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+      if (response.ok) {
+        const targets = (await response.json()) as Array<{
+          type: string;
+          url: string;
+          webSocketDebuggerUrl: string;
+        }>;
+        const page = targets.find(
+          (target) =>
+            target.type === "page" &&
+            (target.url.startsWith("ts-signer://app/") ||
+              target.url.startsWith("http://localhost:")),
+        );
+        if (page) return page;
+      }
+    } catch {}
+    await delay(100);
+  }
+  throw new Error(`Timed out waiting for an Electron renderer. ${getOutput()}`);
+}
+
+async function callRendererBridge(
+  webSocketUrl: string,
+): Promise<{
+  appName: string;
+  version: string;
+  electronVersion: string;
+                coreVersion: string;
+  exposesNodeGlobals: boolean;
+}> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener(
+      "error",
+      () => reject(new Error("Could not connect to the Electron renderer")),
+      { once: true },
+    );
+  });
+
+  try {
+    let requestId = 0;
+    const sendCommand = (
+      method: string,
+      params: Record<string, unknown>,
+    ): Promise<{
+      result?: {
+        result?: {
+          value?: unknown;
+        };
+      };
+    }> =>
+      new Promise((resolve, reject) => {
+        const id = ++requestId;
+        const timeout = setTimeout(
+          () => reject(new Error(`Renderer did not answer ${method}`)),
+          5_000,
+        );
+        const listener = (event: MessageEvent) => {
+          const response = JSON.parse(String(event.data)) as {
+            id?: number;
+            error?: { message: string };
+          };
+          if (response.id !== id) return;
+          clearTimeout(timeout);
+          socket.removeEventListener("message", listener);
+          if (response.error) {
+            reject(new Error(response.error.message));
+            return;
+          }
+          resolve(response);
+        };
+        socket.addEventListener("message", listener);
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+
+    const deadline = Date.now() + 5_000;
+    let pageState: {
+      url: string;
+      readyState: string;
+      hasApi: boolean;
+      title: string;
+    } | undefined;
+    while (Date.now() < deadline) {
+      const response = await sendCommand("Runtime.evaluate", {
+        expression: `({
+          url: location.href,
+          readyState: document.readyState,
+          title: document.title,
+          hasApi: typeof window.tsSigner?.getAppInfo === "function"
+        })`,
+        returnByValue: true,
+      });
+      pageState = response.result?.result?.value as typeof pageState;
+      const trustedAppPage =
+        pageState?.url.startsWith("ts-signer://app/") ||
+        pageState?.url.startsWith("http://localhost:");
+      if (trustedAppPage && pageState?.readyState === "complete" && pageState.hasApi) {
+        break;
+      }
+      await delay(50);
+    }
+    const trustedAppPage =
+      pageState?.url.startsWith("ts-signer://app/") ||
+      pageState?.url.startsWith("http://localhost:");
+    assert.ok(
+      trustedAppPage &&
+        pageState.readyState === "complete" &&
+        pageState.hasApi,
+      `Renderer did not load the app page with its preload API: ${JSON.stringify(pageState)}`,
+    );
+
+    const response = await sendCommand("Runtime.evaluate", {
+      expression:
+        "window.tsSigner.getAppInfo().then(appInfo => ({ ...appInfo, exposesNodeGlobals: typeof window.require !== 'undefined' || typeof window.process !== 'undefined' || typeof window.ipcRenderer !== 'undefined' }))",
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    return response.result?.result?.value as {
+      appName: string;
+      version: string;
+      electronVersion: string;
+            coreVersion: string;
+      exposesNodeGlobals: boolean;
+    };
+  } finally {
+    socket.close();
+  }
+}
