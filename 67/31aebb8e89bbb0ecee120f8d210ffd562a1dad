@@ -1,0 +1,31 @@
+packages/electron/design/ui.html
+  s_9bbb24ba12df79::t_91bb6fe94e73b8 1097,1101-1106
+  s_696fb9de56c8dc::t_19ba88a88a1b66 1107
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_5dc8390795c43d 901-903
+  s_9bbb24ba12df79::t_3197a07b9b5c44 123-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6731aebb8e89bbb0ecee120f8d210ffd562a1dad",
+  "prompts": {},
+  "sessions": {
+    "s_696fb9de56c8dc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2782e-d5ff-7f32-8f80-f36edd6d3a40",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    },
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
