@@ -1,6 +1,8 @@
 # @ts-signer/electron
 
-Not implemented in v1.
+Desktop shell for ts-signer (post-v1).
 
-See `docs/superpowers/specs/2026-10-14-ts-signer-design.md` §10.
-This package will depend on `@ts-signer/core` when built.
+- Design analysis: [`docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md`](../../docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md)
+- UI mockup: [`design/ui.html`](./design/ui.html) — open directly in a browser; supports `?page=dashboard|groups|history|charts|settings` for deep links.
+
+This package will depend on `@ts-signer/core` (never duplicate signing logic).

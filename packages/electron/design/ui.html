@@ -1,0 +1,1820 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ts-signer — Desktop</title>
+<style>
+/* ─────────────────────────────────────────────
+   tokens
+   ───────────────────────────────────────────── */
+:root{
+  --bg:#0a0b0d;
+  --bg-sidebar:#0d0e11;
+  --panel:#131417;
+  --panel-2:#17181c;
+  --panel-hover:rgba(255,255,255,.045);
+  --border:rgba(255,255,255,.07);
+  --border-strong:rgba(255,255,255,.13);
+  --text:#ededf0;
+  --text-2:#9ba1ab;
+  --text-3:#6d7480;
+  --accent:#5e6ad2;
+  --accent-2:#8b93ff;
+  --green:#4cb782;
+  --green-lt:#7ee2b0;
+  --red:#e5484d;
+  --red-lt:#ff8a8e;
+  --amber:#e2b53e;
+  --amber-lt:#e8c46a;
+  --radius:8px;
+  --radius-sm:6px;
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);font-family:var(--font);
+  font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  font-feature-settings:"cv11","ss01","ss03";
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+svg{display:block}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.09);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.16);background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ─────────────────────────────────────────────
+   shell
+   ───────────────────────────────────────────── */
+.app{display:grid;grid-template-columns:226px minmax(0,1fr);height:100vh;min-width:1180px;overflow:hidden}
+.sidebar{display:flex;flex-direction:column;background:var(--bg-sidebar);border-right:1px solid var(--border);padding:8px}
+.workspace{display:grid;grid-template-columns:22px 1fr 14px;align-items:center;gap:9px;padding:7px 8px;border-radius:var(--radius-sm);text-align:left;width:100%}
+.workspace:hover{background:var(--panel-hover)}
+.ws-logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(145deg,#6d78e8,#4a55c4);display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff;letter-spacing:-.02em}
+.ws-name{display:block;font-size:12.5px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
+.ws-sub{display:block;font-size:10.5px;color:var(--text-3);line-height:1.3;margin-top:1px}
+.chev{width:12px;height:12px;color:var(--text-3)}
+.nav{display:flex;flex-direction:column;gap:1px;margin-top:14px}
+.nav-label{font-size:10.5px;font-weight:500;color:var(--text-3);padding:0 9px;margin:12px 0 5px;letter-spacing:.02em}
+.nav-item{display:flex;align-items:center;gap:9px;height:30px;padding:0 9px;border-radius:var(--radius-sm);color:var(--text-2);font-size:12.5px;font-weight:500;width:100%;text-align:left;transition:background .1s,color .1s}
+.nav-item svg{width:15px;height:15px;opacity:.7;flex:none}
+.nav-item:hover{background:var(--panel-hover);color:var(--text)}
+.nav-item.active{background:rgba(255,255,255,.065);color:var(--text)}
+.nav-item.active svg{opacity:1;color:var(--accent-2)}
+.nav-item .count{margin-left:auto;font-size:10.5px;color:var(--text-3);background:rgba(255,255,255,.055);padding:1px 6px;border-radius:20px;font-variant-numeric:tabular-nums}
+.sidebar-foot{margin-top:auto;display:flex;align-items:center;gap:9px;padding:9px 8px;border-radius:var(--radius-sm);border:1px solid transparent}
+.sidebar-foot:hover{background:var(--panel-hover)}
+.avatar{width:24px;height:24px;border-radius:50%;background:#2b2f3a;display:grid;place-items:center;font-size:10.5px;font-weight:600;color:#c9cdd6;flex:none}
+.foot-name{font-size:12px;font-weight:500;line-height:1.25}
+.foot-sub{font-size:10.5px;color:var(--text-3);display:flex;align-items:center;gap:4px;line-height:1.3}
+.dot{width:5px;height:5px;border-radius:50%;display:inline-block;flex:none}
+.dot-green{background:var(--green);box-shadow:0 0 0 3px rgba(76,183,130,.12)}
+
+.main{display:flex;flex-direction:column;min-width:0}
+.topbar{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--border);background:rgba(10,11,13,.85)}
+.crumbs{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-3)}
+.crumb-root{color:var(--text-3)}
+.crumbs .sep{opacity:.5}
+.crumb-current{color:var(--text-2);font-weight:500}
+.top-actions{display:flex;align-items:center;gap:8px}
+.search-btn{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px 0 9px;border-radius:var(--radius-sm);border:1px solid var(--border);background:rgba(255,255,255,.025);color:var(--text-3);font-size:11.5px;min-width:180px}
+.search-btn:hover{background:var(--panel-hover);color:var(--text-2)}
+.search-btn svg{width:13px;height:13px}
+kbd{font-family:var(--mono);font-size:10px;color:var(--text-3);background:rgba(255,255,255,.06);border:1px solid var(--border);border-radius:4px;padding:1px 4px;line-height:1.3}
+.search-btn kbd{margin-left:auto}
+.status-pill{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:20px;font-size:11.5px;font-weight:500;color:var(--green-lt);background:rgba(76,183,130,.09);border:1px solid rgba(76,183,130,.18)}
+.status-pill .pulse{width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse 2.4s ease-in-out infinite}
+.status-pill.is-running{color:var(--accent-2);background:rgba(94,106,210,.12);border-color:rgba(94,106,210,.28)}
+.status-pill.is-running .pulse{background:var(--accent-2)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.icon-btn{width:26px;height:26px;display:grid;place-items:center;border-radius:var(--radius-sm);color:var(--text-3)}
+.icon-btn:hover{background:var(--panel-hover);color:var(--text)}
+
+.content{flex:1;overflow:auto;padding:20px 24px 48px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.page-title{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0}
+.page-sub{font-size:12px;color:var(--text-3);margin-top:3px}
+.page-actions{display:flex;align-items:center;gap:8px;flex:none}
+
+/* ─────────────────────────────────────────────
+   buttons
+   ───────────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--radius-sm);font-size:12px;font-weight:500;border:1px solid var(--border-strong);background:rgba(255,255,255,.035);color:var(--text);transition:background .1s,border-color .1s}
+.btn:hover{background:rgba(255,255,255,.07)}
+.btn svg{width:13px;height:13px;opacity:.85}
+.btn-sm{height:25px;font-size:11.5px;padding:0 9px}
+.btn-primary{background:var(--accent);border-color:transparent;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.btn-primary:hover{background:#6b76e0}
+.btn-primary svg{opacity:1}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.btn-ghost:hover{background:var(--panel-hover);color:var(--text)}
+.btn-danger{color:var(--red-lt);border-color:rgba(229,72,77,.25)}
+.btn-danger:hover{background:rgba(229,72,77,.1)}
+
+/* ─────────────────────────────────────────────
+   panels + stats
+   ───────────────────────────────────────────── */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
+.panel-fill{display:flex;flex-direction:column}
+.panel-body.grow{flex:1;display:flex;flex-direction:column;justify-content:center}
+.panel-body.grow-between{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--border)}
+.panel-title{font-size:12.5px;font-weight:600;letter-spacing:-.005em}
+.panel-sub{font-size:11px;color:var(--text-3);margin-top:2px}
+.panel-body{padding:14px}
+.panel-body.flush{padding:0}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:13px 15px;position:relative;overflow:hidden}
+.stat::after{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.09),transparent)}
+.stat-label{font-size:11.5px;color:var(--text-3);display:flex;align-items:center;gap:6px}
+.stat-label svg{width:12px;height:12px;opacity:.7}
+.stat-value{font-size:21px;font-weight:600;letter-spacing:-.025em;margin-top:7px;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat-value small{font-size:11.5px;font-weight:500;color:var(--text-3);letter-spacing:0;margin-left:3px}
+.stat-foot{font-size:11px;color:var(--text-3);margin-top:5px;display:flex;align-items:center;gap:5px}
+.trend-up{color:var(--green-lt)}
+.trend-down{color:var(--red-lt)}
+
+.grid-2{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+.grid-2-even{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+
+/* ─────────────────────────────────────────────
+   chart
+   ───────────────────────────────────────────── */
+.chart{position:relative;--h:190px;padding-left:34px;padding-right:6px}
+.chart.plot-only{padding-left:0}
+.plot{width:100%;height:var(--h);overflow:visible}
+.y-labels{position:absolute;left:0;top:6px;height:calc(var(--h) - 12px);width:30px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:10px;color:var(--text-3);font-variant-numeric:tabular-nums;pointer-events:none}
+.x-labels{display:flex;justify-content:space-between;padding:7px 6px 0 34px;font-size:10px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.chart-plot-only .x-labels{padding-left:0}
+.legend{display:flex;align-items:center;gap:14px;font-size:11px;color:var(--text-2)}
+.legend-item{display:flex;align-items:center;gap:6px}
+.legend-swatch{width:8px;height:8px;border-radius:2px}
+.tt{position:absolute;pointer-events:none;background:#1c1e23;border:1px solid var(--border-strong);border-radius:6px;padding:6px 8px;font-size:11px;box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:nowrap;z-index:5;transform:translate(-50%,-100%);opacity:0;transition:opacity .1s}
+.tt.on{opacity:1}
+.tt-date{color:var(--text-3);font-size:10px;margin-bottom:3px}
+.tt-row{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.tt-row + .tt-row{margin-top:1px}
+
+/* ─────────────────────────────────────────────
+   table
+   ───────────────────────────────────────────── */
+.table-wrap{overflow:auto;min-height:340px}
+.table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+.table th{position:sticky;top:0;z-index:2;background:var(--panel);text-align:left;font-weight:500;font-size:10.5px;color:var(--text-3);padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;letter-spacing:.02em}
+.table td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.045);vertical-align:middle}
+.table tbody tr{transition:background .08s}
+.table tbody tr[data-i]{cursor:pointer}
+.table tbody tr:hover td{background:rgba(255,255,255,.022)}
+.table tbody tr.selected td{background:rgba(94,106,210,.1)}
+.table tbody tr:last-child td{border-bottom:0}
+.table .num{font-variant-numeric:tabular-nums;text-align:right}
+.table th.num{text-align:right}
+.cell-chat{display:flex;align-items:center;gap:9px;min-width:0}
+.chat-avatar{width:22px;height:22px;border-radius:6px;background:#22252c;color:var(--text-2);display:grid;place-items:center;font-size:10px;font-weight:600;flex:none;border:1px solid var(--border)}
+.chat-meta{min-width:0}
+.chat-name{font-size:12.5px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.chat-id{font-family:var(--mono);font-size:10.5px;color:var(--text-3);margin-top:1px}
+.checkbox{width:13px;height:13px;border-radius:3px;border:1px solid var(--border-strong);background:transparent;display:grid;place-items:center;transition:background .1s,border-color .1s}
+.checkbox svg{width:9px;height:9px;opacity:0;color:#fff}
+.checkbox.on{background:var(--accent);border-color:var(--accent)}
+.checkbox.on svg{opacity:1}
+.muted{color:var(--text-3)}
+.mono{font-family:var(--mono);font-size:11px;color:var(--text-2)}
+
+/* chips */
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 7px 1px 6px;border-radius:20px;font-size:10.5px;font-weight:500;border:1px solid transparent;white-space:nowrap}
+.chip .dot{width:5px;height:5px}
+.c-ok{color:var(--green-lt);background:rgba(76,183,130,.09);border-color:rgba(76,183,130,.18)}
+.c-ok .dot{background:var(--green)}
+.c-warn{color:var(--amber-lt);background:rgba(226,181,62,.08);border-color:rgba(226,181,62,.17)}
+.c-warn .dot{background:var(--amber)}
+.c-err{color:var(--red-lt);background:rgba(229,72,77,.08);border-color:rgba(229,72,77,.17)}
+.c-err .dot{background:var(--red)}
+.c-mute{color:var(--text-3);background:rgba(255,255,255,.04);border-color:var(--border)}
+.c-mute .dot{background:var(--text-3)}
+
+/* switch */
+.switch{width:28px;height:16px;border-radius:20px;background:rgba(255,255,255,.16);position:relative;transition:background .15s;flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch[aria-checked="true"]{background:var(--green)}
+.switch[aria-checked="true"]::after{transform:translateX(12px)}
+
+/* ─────────────────────────────────────────────
+   toolbar / filters
+   ───────────────────────────────────────────── */
+.toolbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.field{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:var(--radius-sm);border:1px solid var(--border);background:rgba(255,255,255,.025);color:var(--text-3)}
+.field:focus-within{border-color:rgba(94,106,210,.55);color:var(--text-2)}
+.field svg{width:12px;height:12px;flex:none}
+.field input{background:none;border:0;outline:none;color:var(--text);font-size:11.5px;width:180px}
+.field input::placeholder{color:var(--text-3)}
+.filters{display:flex;align-items:center;gap:2px;margin-left:2px}
+.filter{height:24px;padding:0 8px;border-radius:5px;font-size:11.5px;color:var(--text-2);display:inline-flex;align-items:center;gap:5px}
+.filter:hover{background:var(--panel-hover);color:var(--text)}
+.filter.on{background:rgba(255,255,255,.075);color:var(--text);font-weight:500}
+.filter .n{font-size:10px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.filter.on .n{color:var(--text-2)}
+.toolbar .spacer{margin-left:auto}
+.select{height:26px;padding:0 7px;border-radius:var(--radius-sm);border:1px solid var(--border);background:rgba(255,255,255,.025);color:var(--text-2);font-size:11.5px;display:inline-flex;align-items:center;gap:6px}
+.select svg{width:11px;height:11px;opacity:.6}
+
+/* ─────────────────────────────────────────────
+   dashboard extras
+   ───────────────────────────────────────────── */
+.stack{display:flex;height:8px;border-radius:20px;overflow:hidden;gap:2px;margin:0 0 16px;background:rgba(255,255,255,.04)}
+.stack span{display:block;height:100%}
+.legend-list{display:flex;flex-direction:column;gap:7px}
+.legend-row{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.legend-row .lbl{color:var(--text-2);flex:1}
+.legend-row .val{font-variant-numeric:tabular-nums;color:var(--text);font-weight:500}
+.legend-row .pct{color:var(--text-3);font-size:10.5px;width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.progress{height:3px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:12px}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .3s linear}
+.card-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+
+.run-row{display:grid;grid-template-columns:50px 88px 74px 1fr 74px 26px;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px}
+.run-row:last-child{border-bottom:0}
+.run-row:hover{background:rgba(255,255,255,.022)}
+.run-id{font-family:var(--mono);font-size:11px;color:var(--text-3)}
+.run-time{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.run-trigger{font-size:11px;color:var(--text-3)}
+.run-result{display:flex;align-items:center;gap:6px;font-size:11.5px}
+.run-dur{text-align:right;color:var(--text-3);font-size:11px;font-variant-numeric:tabular-nums}
+
+/* ─────────────────────────────────────────────
+   history
+   ───────────────────────────────────────────── */
+.runlist{display:flex;flex-direction:column}
+.run-card{border-bottom:1px solid var(--border)}
+.run-card:last-child{border-bottom:0}
+.run-head{display:grid;grid-template-columns:16px 64px 1fr auto auto;align-items:center;gap:12px;padding:11px 14px;cursor:pointer}
+.run-head:hover{background:rgba(255,255,255,.022)}
+.run-head .chev{transition:transform .15s;color:var(--text-3)}
+.run-card.open .run-head .chev{transform:rotate(90deg)}
+.run-summary{font-size:11.5px;color:var(--text-3)}
+.run-body{padding:0 14px 14px 42px;display:none}
+.run-card.open .run-body{display:block}
+.chat-result{display:grid;grid-template-columns:minmax(0,.9fr) 108px 76px minmax(0,1.6fr);gap:12px;align-items:center;padding:6px 8px;border-radius:5px;font-size:11.5px}
+.chat-result .chip{justify-self:start}
+.chat-result .num{justify-self:end}
+.chat-result:hover{background:rgba(255,255,255,.025)}
+.chat-result .nm{display:flex;align-items:center;gap:7px;min-width:0}
+.chat-result .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-result .err{color:var(--red-lt);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ─────────────────────────────────────────────
+   charts page
+   ───────────────────────────────────────────── */
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar-row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:10px;align-items:center;font-size:11.5px}
+.bar-row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}
+.bar-track{height:5px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden;grid-column:1;margin-top:4px}
+.bar-track i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,rgba(94,106,210,.75),var(--accent-2))}
+.bar-row .pct{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2);grid-row:span 2;grid-column:2}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,13px);gap:3px;justify-content:start}
+.heat i{width:13px;height:13px;border-radius:2px;background:rgba(255,255,255,.045)}
+.heat i[data-v="1"]{background:rgba(94,106,210,.28)}
+.heat i[data-v="2"]{background:rgba(94,106,210,.5)}
+.heat i[data-v="3"]{background:rgba(94,106,210,.75)}
+.heat i[data-v="4"]{background:#8b93ff}
+.heat-wrap{display:flex;gap:8px;align-items:flex-start}
+.heat-days{display:grid;grid-template-rows:repeat(7,13px);gap:3px;font-size:9.5px;color:var(--text-3);line-height:13px}
+.heat-months{display:grid;grid-template-columns:repeat(28,13px);gap:3px;margin-top:6px;margin-left:24px;font-size:9.5px;color:var(--text-3)}
+.heat-months span{white-space:nowrap;grid-row:1}
+
+/* ─────────────────────────────────────────────
+   settings
+   ───────────────────────────────────────────── */
+.settings{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:start}
+.settings-nav{position:sticky;top:0;display:flex;flex-direction:column;gap:1px}
+.settings-nav button{text-align:left;height:28px;padding:0 9px;border-radius:5px;font-size:12px;color:var(--text-2)}
+.settings-nav button:hover{background:var(--panel-hover);color:var(--text)}
+.settings-nav button.on{background:rgba(255,255,255,.065);color:var(--text);font-weight:500}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.045)}
+.row:last-child{border-bottom:0}
+.row-title{font-size:12.5px;font-weight:500}
+.row-sub{font-size:11px;color:var(--text-3);margin-top:2px;max-width:420px}
+
+/* ─────────────────────────────────────────────
+   palette / toast / bulkbar
+   ───────────────────────────────────────────── */
+.palette{position:fixed;inset:0;z-index:50}
+.palette-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(2px)}
+.palette-panel{position:relative;margin:14vh auto 0;width:520px;max-width:calc(100vw - 48px);background:#17181c;border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 24px 70px rgba(0,0,0,.65);overflow:hidden;animation:pop .12s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.985) translateY(-4px)}to{opacity:1;transform:none}}
+.palette-panel input{width:100%;height:46px;padding:0 16px;background:none;border:0;border-bottom:1px solid var(--border);outline:none;font-size:13.5px;color:var(--text)}
+.palette-panel input::placeholder{color:var(--text-3)}
+.palette-list{max-height:340px;overflow:auto;padding:5px}
+.palette-item{display:flex;align-items:center;gap:9px;height:32px;padding:0 9px;border-radius:5px;font-size:12.5px;color:var(--text-2);width:100%;text-align:left}
+.palette-item svg{width:14px;height:14px;opacity:.7}
+.palette-item .hint{margin-left:auto;font-size:10.5px;color:var(--text-3);font-family:var(--mono)}
+.palette-item.on{background:rgba(94,106,210,.16);color:var(--text)}
+.palette-item.on svg{opacity:1;color:var(--accent-2)}
+.palette-foot{display:flex;align-items:center;gap:6px;padding:7px 12px;border-top:1px solid var(--border);font-size:10.5px;color:var(--text-3)}
+.palette-foot kbd{margin-left:8px}
+
+.toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.toast{display:flex;align-items:center;gap:8px;background:#1c1e23;border:1px solid var(--border-strong);border-radius:7px;padding:8px 12px;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
+.toast.in{opacity:1;transform:none}
+.toast-dot{width:5px;height:5px;border-radius:50%;background:var(--accent-2)}
+.toast.ok .toast-dot{background:var(--green)}
+.toast.err .toast-dot{background:var(--red)}
+
+.bulkbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:14px;background:#1b1d22;border:1px solid var(--border-strong);border-radius:9px;padding:8px 10px 8px 14px;box-shadow:0 16px 44px rgba(0,0,0,.6);font-size:12px;animation:rise .15s ease-out}
+@keyframes rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.bulkbar .n{color:var(--accent-2);font-weight:500}
+.bulkbar .sep{width:1px;height:14px;background:var(--border)}
+.bulk-actions{display:flex;gap:4px}
+
+/* ─────────────────────────────────────────────
+   drawer
+   ───────────────────────────────────────────── */
+.drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:44;opacity:0;transition:opacity .18s}
+.drawer-backdrop.open{opacity:1}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:396px;max-width:92vw;background:var(--panel);border-left:1px solid var(--border-strong);z-index:45;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .2s cubic-bezier(.32,.72,0,1);box-shadow:-24px 0 70px rgba(0,0,0,.55)}
+.drawer.open{transform:none}
+.drawer-head{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start}
+.drawer-head .chat-avatar{width:30px;height:30px;border-radius:8px;font-size:12px}
+.drawer-title{font-size:13.5px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
+.drawer-sub{font-family:var(--mono);font-size:10.5px;color:var(--text-3);margin-top:2px}
+.drawer-close{margin-left:auto;width:24px;height:24px;display:grid;place-items:center;border-radius:5px;color:var(--text-3);flex:none}
+.drawer-close:hover{background:var(--panel-hover);color:var(--text)}
+.drawer-body{flex:1;overflow:auto;padding:0 16px 16px}
+.drawer-foot{padding:12px 16px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;align-items:center}
+.section{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.045)}
+.section:last-child{border-bottom:0}
+.section-title{font-size:10.5px;font-weight:500;color:var(--text-3);letter-spacing:.03em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;padding:5px 0}
+.kv .k{color:var(--text-2)}
+.kv .v{font-variant-numeric:tabular-nums}
+.action-card{border:1px solid var(--border);border-radius:6px;padding:9px 11px;margin-bottom:6px;background:rgba(255,255,255,.015)}
+.action-card .top{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:500}
+.action-card .tag{font-family:var(--mono);font-size:10px;color:var(--text-3);background:rgba(255,255,255,.05);padding:1px 5px;border-radius:4px}
+.action-card .txt{font-size:12px;margin-top:6px;color:var(--text)}
+.action-card .meta{font-size:10.5px;color:var(--text-3);margin-top:4px}
+.rule{font-family:var(--mono);font-size:10.5px;color:var(--text-2);background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:4px;padding:3px 6px;display:inline-block;margin:2px 4px 2px 0}
+.mini-row{display:grid;grid-template-columns:64px 1fr 44px;gap:8px;align-items:center;font-size:11px;padding:5px 0}
+.mini-row .d{color:var(--text-3);font-variant-numeric:tabular-nums}
+.mini-row .s{display:flex;align-items:center;gap:6px;color:var(--text-2)}
+.mini-row .p{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}
+
+/* ─────────────────────────────────────────────
+   modal
+   ───────────────────────────────────────────── */
+.modal-panel{position:relative;margin:9vh auto 0;width:600px;max-width:calc(100vw - 48px);background:#17181c;border:1px solid var(--border-strong);border-radius:11px;box-shadow:0 28px 80px rgba(0,0,0,.7);overflow:hidden;animation:pop .13s ease-out}
+.modal-head{display:flex;align-items:flex-start;gap:12px;padding:15px 16px 12px}
+.modal-title{font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+.modal-sub{font-size:11.5px;color:var(--text-3);margin-top:2px}
+.modal-tabs{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid var(--border)}
+.modal-tabs button{height:30px;padding:0 10px;font-size:12px;color:var(--text-2);border-bottom:1.5px solid transparent;margin-bottom:-1px}
+.modal-tabs button:hover{color:var(--text)}
+.modal-tabs button.on{color:var(--text);border-bottom-color:var(--accent-2);font-weight:500}
+.modal-body{padding:12px 16px;max-height:52vh;overflow:auto}
+.modal-foot{display:flex;align-items:center;gap:8px;padding:11px 16px;border-top:1px solid var(--border)}
+.modal-foot .spacer{margin-left:auto}
+.pick{display:flex;flex-direction:column;gap:1px}
+.pick-row{display:grid;grid-template-columns:16px 24px minmax(0,1fr) 74px;gap:9px;align-items:center;padding:6px 8px;border-radius:5px;font-size:12px;cursor:pointer}
+.pick-row:hover{background:rgba(255,255,255,.03)}
+.pick-row.sel{background:rgba(94,106,210,.09)}
+.pick-name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-id{font-family:var(--mono);font-size:10.5px;color:var(--text-3);margin-top:1px}
+.pick-type{font-size:10.5px;color:var(--text-3);text-align:right}
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-grid"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2"/><rect x="9" y="9" width="4.5" height="4.5" rx="1.2"/></g>
+    <g id="i-users"><circle cx="6" cy="6.2" r="2.4"/><path d="M2.2 13.2c0-2 1.7-3.4 3.8-3.4s3.8 1.4 3.8 3.4"/><path d="M10.4 4.1a2.2 2.2 0 0 1 0 4.2"/><path d="M11.4 9.9c1.5.3 2.4 1.5 2.4 3.1"/></g>
+    <g id="i-clock"><circle cx="8" cy="8" r="5.6"/><path d="M8 5.1V8l1.9 1.2"/></g>
+    <g id="i-chart"><path d="M2.4 12.6 6 8.9l2.6 2.1 5-6"/><path d="M13.6 8.4V5h-3.4"/></g>
+    <g id="i-gear"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.9v1.5M8 12.6v1.5M1.9 8h1.5M12.6 8h1.5M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1"/></g>
+    <g id="i-search"><circle cx="7.2" cy="7.2" r="4.4"/><path d="m10.5 10.5 3 3"/></g>
+    <g id="i-plus"><path d="M8 3.2v9.6M3.2 8h9.6"/></g>
+    <g id="i-play"><path d="M5.6 3.9v8.2l6.6-4.1z" fill="currentColor" stroke="none"/></g>
+    <g id="i-pause"><rect x="5" y="4" width="2" height="8" rx=".6" fill="currentColor" stroke="none"/><rect x="9" y="4" width="2" height="8" rx=".6" fill="currentColor" stroke="none"/></g>
+    <g id="i-chev-d"><path d="m4.5 6.2 3.5 3.6 3.5-3.6"/></g>
+    <g id="i-chev-r"><path d="m6.2 4.5 3.6 3.5-3.6 3.5"/></g>
+    <g id="i-check"><path d="m3.4 8.3 3 3 6.2-6.6"/></g>
+    <g id="i-zap"><path d="M8.8 1.9 3.6 9h3.4l-.8 5.1L11.4 7H8z"/></g>
+    <g id="i-calendar"><rect x="2.6" y="3.8" width="10.8" height="9.6" rx="1.6"/><path d="M2.6 6.8h10.8M5.6 2.6v2M10.4 2.6v2"/></g>
+    <g id="i-download"><path d="M8 2.8v7.4M5.2 7.8 8 10.6l2.8-2.8M3.2 12.6h9.6"/></g>
+    <g id="i-refresh"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.8v3.1H9.9"/></g>
+    <g id="i-alert"><path d="M8 2.4 14 13H2z"/><path d="M8 6.4v3.1M8 11.3v.1"/></g>
+    <g id="i-coins"><ellipse cx="8" cy="5.2" rx="5.4" ry="2.4"/><path d="M2.6 5.2v5.4c0 1.3 2.4 2.4 5.4 2.4s5.4-1.1 5.4-2.4V5.2"/><path d="M2.6 8c0 1.3 2.4 2.4 5.4 2.4S13.4 9.3 13.4 8"/></g>
+  </defs>
+</svg>
+
+<div class="app">
+  <!-- ── sidebar ─────────────────────────────── -->
+  <aside class="sidebar">
+    <button class="workspace">
+      <span class="ws-logo">ts</span>
+      <span>
+        <span class="ws-name">ts-signer</span>
+        <span class="ws-sub">nmsn 的账号</span>
+      </span>
+      <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+    </button>
+
+    <nav class="nav">
+      <div class="nav-label">概览</div>
+      <button class="nav-item active" data-nav="dashboard">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-grid"/></svg>
+        <span>仪表盘</span>
+      </button>
+      <button class="nav-item" data-nav="groups">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-users"/></svg>
+        <span>群组</span>
+        <span class="count">128</span>
+      </button>
+      <button class="nav-item" data-nav="history">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-clock"/></svg>
+        <span>历史</span>
+      </button>
+      <button class="nav-item" data-nav="charts">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-chart"/></svg>
+        <span>统计</span>
+      </button>
+
+      <div class="nav-label">系统</div>
+      <button class="nav-item" data-nav="settings">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-gear"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="avatar">N</div>
+      <div>
+        <div class="foot-name">nmsn</div>
+        <div class="foot-sub"><span class="dot dot-green"></span>调度已启动</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── main ────────────────────────────────── -->
+  <div class="main">
+    <header class="topbar">
+      <div class="crumbs">
+        <span class="crumb-root">ts-signer</span>
+        <span class="sep">/</span>
+        <span class="crumb-current" id="crumb">仪表盘</span>
+      </div>
+      <div class="top-actions">
+        <button class="search-btn" id="searchBtn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-search"/></svg>
+          <span>搜索或跳转</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <div class="status-pill" id="statusPill"><span class="pulse"></span><span id="statusText">调度运行中</span></div>
+        <button class="icon-btn" title="更多">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- ══ 仪表盘 ══════════════════════════════ -->
+      <section class="page" data-page="dashboard">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">仪表盘</h1>
+            <div class="page-sub">12 月 17 日 周四 · 今日已执行 08:00 · 下次运行 20:00</div>
+          </div>
+          <div class="page-actions">
+            <button class="btn" id="stopBtn">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-pause"/></svg>
+              停止调度
+            </button>
+            <button class="btn btn-primary" id="runNowBtn">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-play"/></svg>
+              立即运行
+            </button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-clock"/></svg>
+              下次运行
+            </div>
+            <div class="stat-value">20:00</div>
+            <div class="stat-foot"><span class="muted">3 小时 12 分后 · cron 0 20 * * *</span></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-check"/></svg>
+              今日完成
+            </div>
+            <div class="stat-value">126<small>/128</small></div>
+            <div class="stat-foot"><span class="trend-up">98.4%</span><span class="muted">· 2 个群失败</span></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-chart"/></svg>
+              近 7 日成功率
+            </div>
+            <div class="stat-value">94.2<small>%</small></div>
+            <div class="stat-foot"><span class="trend-up">↑ 1.8%</span><span class="muted">较上周</span></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><use href="#i-coins"/></svg>
+              累计积分
+            </div>
+            <div class="stat-value">12,480</div>
+            <div class="stat-foot"><span class="trend-up">+186</span><span class="muted">今日获得</span></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">签到趋势</div>
+                <div class="panel-sub">最近 14 天</div>
+              </div>
+              <div class="legend">
+                <div class="legend-item"><span class="legend-swatch" style="background:#8b93ff"></span>成功</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#e5484d"></span>失败</div>
+                <button class="filter on" style="height:22px">14 天</button>
+                <button class="filter" style="height:22px">30 天</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="chart" id="trendChart" style="--h:186px">
+                <div class="y-labels"></div>
+                <svg class="plot" preserveAspectRatio="none" viewBox="0 0 1000 186"></svg>
+                <div class="x-labels"></div>
+                <div class="tt"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel panel-fill">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">今日状态</div>
+                <div class="panel-sub">128 个群组</div>
+              </div>
+              <button class="btn btn-sm btn-ghost">查看全部</button>
+            </div>
+            <div class="panel-body grow">
+              <div class="stack" id="todayStack">
+                <span style="width:88.3%;background:rgba(76,183,130,.65)"></span>
+                <span style="width:6.2%;background:rgba(226,181,62,.65)"></span>
+                <span style="width:3.1%;background:rgba(139,147,255,.55)"></span>
+                <span style="width:2.4%;background:rgba(229,72,77,.75)"></span>
+              </div>
+              <div class="legend-list">
+                <div class="legend-row">
+                  <span class="dot" style="background:var(--green)"></span>
+                  <span class="lbl">已确认</span>
+                  <span class="val">113</span><span class="pct">88.3%</span>
+                </div>
+                <div class="legend-row">
+                  <span class="dot" style="background:var(--amber)"></span>
+                  <span class="lbl">未确认</span>
+                  <span class="val">8</span><span class="pct">6.3%</span>
+                </div>
+                <div class="legend-row">
+                  <span class="dot" style="background:var(--accent-2)"></span>
+                  <span class="lbl">部分成功</span>
+                  <span class="val">4</span><span class="pct">3.1%</span>
+                </div>
+                <div class="legend-row">
+                  <span class="dot" style="background:var(--red)"></span>
+                  <span class="lbl">失败</span>
+                  <span class="val">3</span><span class="pct">2.3%</span>
+                </div>
+              </div>
+              <div class="progress" id="runProgress" hidden><i></i></div>
+              <div class="card-foot">
+                <span class="muted" style="font-size:11.5px">3 个群组失败 · 8 个未确认</span>
+                <button class="btn btn-sm" id="retryFailed">重跑失败</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">最近运行</div>
+              <div class="panel-sub">最近 5 轮</div>
+            </div>
+            <button class="btn btn-sm btn-ghost">查看历史</button>
+          </div>
+          <div class="panel-body flush">
+            <div class="run-row">
+              <span class="run-id">#482</span>
+              <span class="run-time">今天 08:00</span>
+              <span class="run-trigger">scheduled</span>
+              <span class="run-result"><span class="dot" style="background:var(--green)"></span>全部成功<span class="muted">126 / 128</span></span>
+              <span class="run-dur">12s</span>
+              <span class="muted" style="text-align:right">⋯</span>
+            </div>
+            <div class="run-row">
+              <span class="run-id">#481</span>
+              <span class="run-time">昨天 08:00</span>
+              <span class="run-trigger">scheduled</span>
+              <span class="run-result"><span class="dot" style="background:var(--amber)"></span>部分失败<span class="muted">125 / 128</span></span>
+              <span class="run-dur">15s</span>
+              <span class="muted" style="text-align:right">⋯</span>
+            </div>
+            <div class="run-row">
+              <span class="run-id">#480</span>
+              <span class="run-time">12-15 08:00</span>
+              <span class="run-trigger">scheduled</span>
+              <span class="run-result"><span class="dot" style="background:var(--green)"></span>全部成功<span class="muted">128 / 128</span></span>
+              <span class="run-dur">11s</span>
+              <span class="muted" style="text-align:right">⋯</span>
+            </div>
+            <div class="run-row">
+              <span class="run-id">#479</span>
+              <span class="run-time">12-14 20:14</span>
+              <span class="run-trigger">manual</span>
+              <span class="run-result"><span class="dot" style="background:var(--text-3)"></span>已取消</span>
+              <span class="run-dur">3s</span>
+              <span class="muted" style="text-align:right">⋯</span>
+            </div>
+            <div class="run-row">
+              <span class="run-id">#478</span>
+              <span class="run-time">12-14 08:00</span>
+              <span class="run-trigger">scheduled</span>
+              <span class="run-result"><span class="dot" style="background:var(--green)"></span>全部成功<span class="muted">127 / 128</span></span>
+              <span class="run-dur">14s</span>
+              <span class="muted" style="text-align:right">⋯</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══ 群组 ═════════════════════════════════ -->
+      <section class="page" data-page="groups" hidden>
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">群组</h1>
+            <div class="page-sub">128 个群组 · 113 个今日已确认 · 3 个失败</div>
+          </div>
+          <div class="page-actions">
+            <button class="btn">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-refresh"/></svg>
+              刷新对话
+            </button>
+            <button class="btn btn-primary" id="addGroupBtn">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-plus"/></svg>
+              添加群组
+            </button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="toolbar">
+            <div class="field">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-search"/></svg>
+              <input id="groupSearch" placeholder="搜索名称、ID 或 @username">
+            </div>
+            <div class="filters" id="groupFilters">
+              <button class="filter on" data-filter="all">全部 <span class="n">128</span></button>
+              <button class="filter" data-filter="failed">失败 <span class="n">3</span></button>
+              <button class="filter" data-filter="unverified">未确认 <span class="n">12</span></button>
+              <button class="filter" data-filter="paused">已停用 <span class="n">5</span></button>
+            </div>
+            <div class="spacer"></div>
+            <button class="select">按上次结果
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+            </button>
+          </div>
+
+          <div class="table-wrap" style="max-height:calc(100vh - 268px)">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th style="width:34px"><button class="checkbox" id="checkAll" aria-label="全选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><use href="#i-check"/></svg></button></th>
+                  <th>群组</th>
+                  <th style="width:96px">今日</th>
+                  <th style="width:92px">上次运行</th>
+                  <th style="width:80px" class="num">积分</th>
+                  <th style="width:86px">动作</th>
+                  <th style="width:56px">启用</th>
+                </tr>
+              </thead>
+              <tbody id="groupRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══ 历史 ═════════════════════════════════ -->
+      <section class="page" data-page="history" hidden>
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">历史</h1>
+            <div class="page-sub">共 482 轮运行 · 数据保存在本地 history.sqlite</div>
+          </div>
+          <div class="page-actions">
+            <button class="btn">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-download"/></svg>
+              导出 CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="toolbar">
+            <div class="field">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-calendar"/></svg>
+              <input placeholder="2026-12-03 → 2026-12-17" style="width:170px" readonly>
+            </div>
+            <button class="select">全部状态
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+            </button>
+            <button class="select">全部触发方式
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+            </button>
+            <button class="select">全部群组
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+            </button>
+            <div class="spacer"></div>
+            <span class="muted" style="font-size:11px">显示 1–20 / 482</span>
+          </div>
+
+          <div class="runlist">
+            <div class="run-card open">
+              <div class="run-head">
+                <svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><use href="#i-chev-r"/></svg>
+                <span class="run-id">#482</span>
+                <span>
+                  <span class="run-time">今天 08:00:03</span>
+                  <span class="run-trigger" style="margin-left:8px">scheduled</span>
+                </span>
+                <span class="chip c-ok"><span class="dot"></span>全部成功</span>
+                <span class="run-dur">126 / 128 · 12.4s</span>
+              </div>
+              <div class="run-body">
+                <div class="chat-result">
+                  <span class="nm"><span class="dot" style="background:var(--green)"></span><span>签到打卡交流群</span></span>
+                  <span class="chip c-ok"><span class="dot"></span>已确认</span>
+                  <span class="num" style="text-align:right">+128</span>
+                  <span class="muted">签到成功，获得 128 积分</span>
+                </div>
+                <div class="chat-result">
+                  <span class="nm"><span class="dot" style="background:var(--amber)"></span><span>星际矿工联盟</span></span>
+                  <span class="chip c-warn"><span class="dot"></span>未确认</span>
+                  <span class="num" style="text-align:right">+57</span>
+                  <span class="muted">机器人未回复确认关键词</span>
+                </div>
+                <div class="chat-result">
+                  <span class="nm"><span class="dot" style="background:var(--red)"></span><span>电报签到联盟</span></span>
+                  <span class="chip c-err"><span class="dot"></span>失败</span>
+                  <span class="num" style="text-align:right">—</span>
+                  <span class="err">No callback button containing "签到" found</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="run-card">
+              <div class="run-head">
+                <svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><use href="#i-chev-r"/></svg>
+                <span class="run-id">#481</span>
+                <span>
+                  <span class="run-time">昨天 08:00:02</span>
+                  <span class="run-trigger" style="margin-left:8px">scheduled</span>
+                </span>
+                <span class="chip c-warn"><span class="dot"></span>部分失败</span>
+                <span class="run-dur">125 / 128 · 15.1s</span>
+              </div>
+              <div class="run-body">
+                <div class="chat-result">
+                  <span class="nm"><span class="dot" style="background:var(--red)"></span><span>数字花园</span></span>
+                  <span class="chip c-err"><span class="dot"></span>失败</span>
+                  <span class="num" style="text-align:right">—</span>
+                  <span class="err">FLOOD_WAIT 12s，重试 3 次后仍失败</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="run-card">
+              <div class="run-head">
+                <svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><use href="#i-chev-r"/></svg>
+                <span class="run-id">#480</span>
+                <span>
+                  <span class="run-time">12-15 08:00:01</span>
+                  <span class="run-trigger" style="margin-left:8px">scheduled</span>
+                </span>
+                <span class="chip c-ok"><span class="dot"></span>全部成功</span>
+                <span class="run-dur">128 / 128 · 11.8s</span>
+              </div>
+            </div>
+
+            <div class="run-card">
+              <div class="run-head">
+                <svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><use href="#i-chev-r"/></svg>
+                <span class="run-id">#479</span>
+                <span>
+                  <span class="run-time">12-14 20:14:37</span>
+                  <span class="run-trigger" style="margin-left:8px">manual</span>
+                </span>
+                <span class="chip c-mute"><span class="dot"></span>已取消</span>
+                <span class="run-dur">42 / 128 · 3.2s</span>
+              </div>
+            </div>
+
+            <div class="run-card">
+              <div class="run-head">
+                <svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><use href="#i-chev-r"/></svg>
+                <span class="run-id">#477</span>
+                <span>
+                  <span class="run-time">12-13 08:00:01</span>
+                  <span class="run-trigger" style="margin-left:8px">scheduled</span>
+                </span>
+                <span class="chip c-ok"><span class="dot"></span>全部成功</span>
+                <span class="run-dur">128 / 128 · 12.0s</span>
+              </div>
+              <div class="run-body">
+                <div class="chat-result">
+                  <span class="nm"><span class="dot" style="background:var(--green)"></span><span>每日积分乐园</span></span>
+                  <span class="chip c-ok"><span class="dot"></span>已确认</span>
+                  <span class="num" style="text-align:right">+214</span>
+                  <span class="muted">签到成功，获得 214 积分</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="run-card">
+              <div class="run-head">
+                <svg class="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><use href="#i-chev-r"/></svg>
+                <span class="run-id">#476</span>
+                <span>
+                  <span class="run-time">12-12 08:00:02</span>
+                  <span class="run-trigger" style="margin-left:8px">scheduled</span>
+                </span>
+                <span class="chip c-warn"><span class="dot"></span>部分失败</span>
+                <span class="run-dur">124 / 128 · 16.7s</span>
+              </div>
+              <div class="run-body">
+                <div class="chat-result">
+                  <span class="nm"><span class="dot" style="background:var(--red)"></span><span>签到机器人测试群</span></span>
+                  <span class="chip c-err"><span class="dot"></span>超时</span>
+                  <span class="num" style="text-align:right">—</span>
+                  <span class="err">等待按钮超时（10s），未找到匹配的 callback 按钮</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-body" style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border)">
+            <span class="muted" style="font-size:11.5px">第 1 / 25 页</span>
+            <div style="display:flex;gap:4px">
+              <button class="btn btn-sm" disabled style="opacity:.4">上一页</button>
+              <button class="btn btn-sm">下一页</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══ 统计 ═════════════════════════════════ -->
+      <section class="page" data-page="charts" hidden>
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">统计</h1>
+            <div class="page-sub">最近 30 天 · 128 个群组 · 按本地时区 Asia/Shanghai 聚合</div>
+          </div>
+          <div class="page-actions">
+            <button class="select">最近 30 天
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid-2-even">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">每日成功</div>
+                <div class="panel-sub">折线 · 可按群筛选</div>
+              </div>
+              <div class="legend">
+                <div class="legend-item"><span class="legend-swatch" style="background:#8b93ff"></span>成功</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#e2b53e"></span>部分</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="chart" id="successChart" style="--h:170px">
+                <div class="y-labels"></div>
+                <svg class="plot" preserveAspectRatio="none" viewBox="0 0 1000 170"></svg>
+                <div class="x-labels"></div>
+                <div class="tt"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">积分趋势</div>
+                <div class="panel-sub">所有群组合计 · 12,480 分</div>
+              </div>
+              <div class="legend">
+                <div class="legend-item"><span class="legend-swatch" style="background:#4cb782"></span>积分</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="chart" id="pointsChart" style="--h:170px">
+                <div class="y-labels"></div>
+                <svg class="plot" preserveAspectRatio="none" viewBox="0 0 1000 170"></svg>
+                <div class="x-labels"></div>
+                <div class="tt"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2-even">
+          <div class="panel panel-fill">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">群组成功率</div>
+                <div class="panel-sub">近 30 天 · 按成功率排序</div>
+              </div>
+              <button class="btn btn-sm btn-ghost">查看全部</button>
+            </div>
+            <div class="panel-body">
+              <div class="bars" id="groupBars"></div>
+            </div>
+          </div>
+
+          <div class="panel panel-fill">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">签到热力图</div>
+                <div class="panel-sub">近 28 周 · 颜色越深签到越多</div>
+              </div>
+            </div>
+            <div class="panel-body grow-between">
+              <div class="heat-wrap">
+                <div class="heat-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+                <div>
+                  <div class="heat" id="heatmap"></div>
+                  <div class="heat-months">
+                    <span style="grid-column:1">9月</span>
+                    <span style="grid-column:10">11月</span>
+                    <span style="grid-column:19">1月</span>
+                  </div>
+                </div>
+              </div>
+              <div class="card-foot" style="margin-top:18px">
+                <span class="muted" style="font-size:11.5px">共 1,284 次签到 · 日均 6.5 个群</span>
+                <span class="muted" style="display:flex;align-items:center;gap:5px;font-size:10.5px">
+                  少
+                  <i style="width:9px;height:9px;border-radius:2px;background:rgba(255,255,255,.045);display:block"></i>
+                  <i style="width:9px;height:9px;border-radius:2px;background:rgba(94,106,210,.28);display:block"></i>
+                  <i style="width:9px;height:9px;border-radius:2px;background:rgba(94,106,210,.5);display:block"></i>
+                  <i style="width:9px;height:9px;border-radius:2px;background:rgba(94,106,210,.75);display:block"></i>
+                  <i style="width:9px;height:9px;border-radius:2px;background:#8b93ff;display:block"></i>
+                  多
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══ 设置 ═════════════════════════════════ -->
+      <section class="page" data-page="settings" hidden>
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">设置</h1>
+            <div class="page-sub">所有数据保存在本地，不会上传到任何服务器</div>
+          </div>
+        </div>
+
+        <div class="settings">
+          <nav class="settings-nav">
+            <button class="on">通用</button>
+            <button>调度</button>
+            <button>通知</button>
+            <button>高级</button>
+          </nav>
+
+          <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">通用</div>
+                  <div class="panel-sub">工作目录与时区</div>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <div>
+                    <div class="row-title">工作目录</div>
+                    <div class="row-sub">存放 config.json、history.sqlite 与 session</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="mono">~/.ts-signer</span>
+                    <button class="btn btn-sm">更改</button>
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <div class="row-title">时区</div>
+                    <div class="row-sub">用于「今天」的判断和图表按天聚合</div>
+                  </div>
+                  <button class="select">Asia/Shanghai
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+                  </button>
+                </div>
+                <div class="row">
+                  <div>
+                    <div class="row-title">关闭窗口时</div>
+                    <div class="row-sub">保持后台调度运行</div>
+                  </div>
+                  <button class="select">最小化到托盘
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-chev-d"/></svg>
+                  </button>
+                </div>
+                <div class="row">
+                  <div>
+                    <div class="row-title">开机启动</div>
+                    <div class="row-sub">登录后自动在后台启动</div>
+                  </div>
+                  <button class="switch" aria-checked="true" role="switch" aria-label="开机启动"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">通知</div>
+                  <div class="panel-sub">系统通知</div>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <div>
+                    <div class="row-title">运行失败时通知</div>
+                    <div class="row-sub">有群组失败或未确认时发送系统通知</div>
+                  </div>
+                  <button class="switch" aria-checked="true" role="switch" aria-label="失败通知"></button>
+                </div>
+                <div class="row">
+                  <div>
+                    <div class="row-title">运行完成时通知</div>
+                    <div class="row-sub">每轮结束后发送摘要</div>
+                  </div>
+                  <button class="switch" aria-checked="false" role="switch" aria-label="完成通知"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">危险操作</div>
+                  <div class="panel-sub">不可撤销</div>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <div>
+                    <div class="row-title">清空历史记录</div>
+                    <div class="row-sub">删除 history.sqlite 中的所有运行记录，保留配置与登录状态</div>
+                  </div>
+                  <button class="btn btn-sm btn-danger">清空历史</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<div class="bulkbar" id="bulkbar" hidden>
+  <span>已选 <span class="n" id="bulkCount">0</span> 个群组</span>
+  <span class="sep"></span>
+  <div class="bulk-actions">
+    <button class="btn btn-sm" data-bulk="enable">启用</button>
+    <button class="btn btn-sm" data-bulk="disable">停用</button>
+    <button class="btn btn-sm btn-danger" data-bulk="delete">删除</button>
+    <button class="btn btn-sm btn-ghost" data-bulk="clear">取消</button>
+  </div>
+</div>
+
+<div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="群组详情">
+  <div class="drawer-head">
+    <span class="chat-avatar" id="dAvatar">签</span>
+    <div style="min-width:0">
+      <div class="drawer-title" id="dName">群组</div>
+      <div class="drawer-sub" id="dId">-</div>
+      <div style="margin-top:7px" id="dStatus"></div>
+    </div>
+    <button class="drawer-close" id="dClose" aria-label="关闭">
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+    </button>
+  </div>
+
+  <div class="drawer-body">
+    <div class="section">
+      <div class="section-title">概览</div>
+      <div class="kv"><span class="k">今日结果</span><span class="v" id="dToday">—</span></div>
+      <div class="kv"><span class="k">上次运行</span><span class="v" id="dLast">—</span></div>
+      <div class="kv"><span class="k">累计积分</span><span class="v" id="dPoints">—</span></div>
+      <div class="kv"><span class="k">参与调度</span><button class="switch" role="switch" aria-checked="true" id="dEnabled"></button></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">动作 <span class="muted" style="font-weight:400">按顺序执行</span></div>
+      <div class="action-card">
+        <div class="top"><span class="tag">send_text</span>发送文本</div>
+        <div class="txt">签到</div>
+        <div class="meta">发送后 10 秒删除</div>
+      </div>
+      <div class="action-card">
+        <div class="top"><span class="tag">click_keyboard_by_text</span>点击按钮</div>
+        <div class="txt">签到</div>
+        <div class="meta">等待超时 10s · 与上一动作间隔 1s</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">确认规则 <span class="muted" style="font-weight:400">可选</span></div>
+      <div style="font-size:11.5px;color:var(--text-2);line-height:1.7">
+        发送者须为 <span class="rule">bot</span><br>
+        成功关键词 <span class="rule">签到成功</span><span class="rule">已签到</span><br>
+        失败关键词 <span class="rule">签到失败</span><br>
+        积分提取 <span class="rule">获得\s*(\d+)\s*积分</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">最近 5 次</div>
+      <div id="dRecent"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">积分趋势 <span class="muted" style="font-weight:400">近 30 天</span></div>
+      <svg id="dSpark" viewBox="0 0 320 46" width="100%" height="46" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div class="drawer-foot">
+    <button class="btn btn-sm btn-danger" style="margin-right:auto">删除群组</button>
+    <button class="btn btn-sm btn-ghost" id="dCancel">取消</button>
+    <button class="btn btn-sm btn-primary" id="dSave">保存更改</button>
+  </div>
+</aside>
+
+<div class="palette" id="addModal" hidden>
+  <div class="palette-backdrop" data-close-modal></div>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <div style="min-width:0">
+        <div class="modal-title">添加群组</div>
+        <div class="modal-sub">从最近对话中选择，或粘贴 chat ID / @username</div>
+      </div>
+      <button class="drawer-close" data-close-modal aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+    <div class="modal-tabs">
+      <button class="on">最近对话</button>
+      <button>粘贴 ID</button>
+    </div>
+    <div class="modal-body">
+      <div class="field" style="margin-bottom:9px">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#i-search"/></svg>
+        <input placeholder="搜索对话名称或 ID" style="width:100%">
+      </div>
+      <div class="pick" id="pickList"></div>
+    </div>
+    <div class="modal-foot">
+      <span class="muted" style="font-size:11.5px" id="pickCount">已选 0 个</span>
+      <span class="spacer"></span>
+      <button class="btn btn-sm btn-ghost" data-close-modal>取消</button>
+      <button class="btn btn-sm btn-primary" id="pickAdd">添加群组</button>
+    </div>
+  </div>
+</div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-backdrop" data-close></div>
+  <div class="palette-panel">
+    <input id="paletteInput" placeholder="搜索命令、页面或群组…" autocomplete="off">
+    <div class="palette-list" id="paletteList"></div>
+    <div class="palette-foot">导航<kbd>↑</kbd><kbd>↓</kbd>确认<kbd>↵</kbd>关闭<kbd>esc</kbd></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* ── data ───────────────────────────────────── */
+const STATUS = {
+  confirmed:  { label: "已确认",   cls: "c-ok",   dot: "var(--green)" },
+  unverified: { label: "未确认",   cls: "c-warn", dot: "var(--amber)" },
+  partial:    { label: "部分成功", cls: "c-warn", dot: "var(--amber)" },
+  failed:     { label: "失败",     cls: "c-err",  dot: "var(--red)" },
+  timeout:    { label: "超时",     cls: "c-err",  dot: "var(--red)" },
+  paused:     { label: "已停用",   cls: "c-mute", dot: "var(--text-3)" },
+};
+
+const GROUPS = [
+  { name: "签到打卡交流群",     id: "-1002384756102", status: "confirmed",  time: "08:00", points: 128, actions: 2, total: 1840, enabled: true },
+  { name: "摸鱼俱乐部",         id: "-1001877320441", status: "confirmed",  time: "08:01", points: 86,  actions: 1, total: 612, enabled: true },
+  { name: "每日积分乐园",       id: "@points_park",   status: "confirmed",  time: "08:01", points: 214, actions: 2, total: 3260, enabled: true },
+  { name: "星际矿工联盟",       id: "-1005521903774", status: "unverified", time: "08:02", points: 57,  actions: 1, total: 408, enabled: true },
+  { name: "夜猫子集中营",       id: "-1003390281665", status: "confirmed",  time: "08:02", points: 33,  actions: 1, total: 231, enabled: true },
+  { name: "早起打卡挑战",       id: "@early_bird",    status: "confirmed",  time: "08:03", points: 91,  actions: 2, total: 1290, enabled: true },
+  { name: "电报签到联盟",       id: "-1007741209383", status: "failed",     time: "08:03", points: 0,   actions: 2, total: 41, enabled: true },
+  { name: "卡片收藏家",         id: "-1004419025517", status: "confirmed",  time: "08:04", points: 162, actions: 1, total: 2210, enabled: true },
+  { name: "AI 绘画签到群",      id: "-1006638172049", status: "unverified", time: "08:04", points: 12,  actions: 1, total: 86, enabled: true },
+  { name: "咖啡因依赖者",       id: "-1002093847751", status: "confirmed",  time: "08:05", points: 48,  actions: 2, total: 355, enabled: true },
+  { name: "数字花园",           id: "-1008172640035", status: "partial",    time: "08:05", points: 0,   actions: 1, total: 63, enabled: true },
+  { name: "摸鱼学研究会",       id: "-1004550281937", status: "confirmed",  time: "08:06", points: 74,  actions: 2, total: 588, enabled: true },
+  { name: "每日一句英语",       id: "@daily_quote",   status: "confirmed",  time: "08:06", points: 29,  actions: 1, total: 214, enabled: true },
+  { name: "签到机器人测试群",   id: "-1001293847560", status: "timeout",    time: "08:07", points: 0,   actions: 1, total: 18, enabled: true },
+  { name: "深夜电台",           id: "-1008827364519", status: "confirmed",  time: "08:07", points: 65,  actions: 1, total: 502, enabled: true },
+  { name: "已归档的旧群",       id: "-1003391847265", status: "paused",     time: "—",    points: 102, actions: 1, total: 760, enabled: false },
+];
+
+const state = { q: "", filter: "all", selected: new Set() };
+
+/* ── utils ──────────────────────────────────── */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const initials = (name) => name.trim().slice(0, 1).toUpperCase();
+
+function toast(msg, type = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + type;
+  el.innerHTML = `<span class="toast-dot"></span><span>${esc(msg)}</span>`;
+  $("#toasts").appendChild(el);
+  requestAnimationFrame(() => el.classList.add("in"));
+  setTimeout(() => { el.classList.remove("in"); setTimeout(() => el.remove(), 220); }, 2600);
+}
+
+/* ── navigation ─────────────────────────────── */
+const TITLES = { dashboard: "仪表盘", groups: "群组", history: "历史", charts: "统计", settings: "设置" };
+function go(page) {
+  $$(".page").forEach((p) => (p.hidden = p.dataset.page !== page));
+  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.nav === page));
+  $("#crumb").textContent = TITLES[page];
+  closePalette();
+}
+$$(".nav-item").forEach((n) => n.addEventListener("click", () => go(n.dataset.nav)));
+
+/* ── groups table ───────────────────────────── */
+function chip(status) {
+  const s = STATUS[status];
+  return `<span class="chip ${s.cls}"><span class="dot" style="background:${s.dot}"></span>${s.label}</span>`;
+}
+
+function visibleGroups() {
+  const q = state.q.trim().toLowerCase();
+  return GROUPS.map((g, i) => ({ ...g, i })).filter((g) => {
+    if (q && !`${g.name} ${g.id}`.toLowerCase().includes(q)) return false;
+    if (state.filter === "all") return true;
+    if (state.filter === "failed") return g.status === "failed" || g.status === "timeout";
+    if (state.filter === "unverified") return g.status === "unverified" || g.status === "partial";
+    if (state.filter === "paused") return !g.enabled;
+    return true;
+  });
+}
+
+function renderGroups() {
+  const rows = visibleGroups();
+  $("#groupRows").innerHTML = rows.map((g) => {
+    const sel = state.selected.has(g.i);
+    const st = g.enabled ? STATUS[g.status] : STATUS.paused;
+    return `<tr data-i="${g.i}" class="${sel ? "selected" : ""}">
+      <td><button class="checkbox ${sel ? "on" : ""}" data-check="${g.i}" aria-label="选择">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><use href="#i-check"/></svg>
+      </button></td>
+      <td>
+        <div class="cell-chat">
+          <span class="chat-avatar">${esc(initials(g.name))}</span>
+          <div class="chat-meta">
+            <div class="chat-name">${esc(g.name)}</div>
+            <div class="chat-id">${esc(g.id)}</div>
+          </div>
+        </div>
+      </td>
+      <td>${chip(g.enabled ? g.status : "paused")}</td>
+      <td class="mono">${g.time}</td>
+      <td class="num" style="${g.points ? "" : "color:var(--text-3)"}">${g.points ? "+" + g.points : "—"}</td>
+      <td class="muted">${g.actions} 个</td>
+      <td><button class="switch" role="switch" aria-checked="${g.enabled}" data-toggle="${g.i}" aria-label="启用 ${esc(g.name)}"></button></td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="7" style="padding:40px;text-align:center;color:var(--text-3)">没有匹配的群组</td></tr>`;
+
+  const allVisibleSelected = rows.length > 0 && rows.every((g) => state.selected.has(g.i));
+  $("#checkAll").classList.toggle("on", allVisibleSelected);
+  updateBulkbar();
+}
+
+function updateBulkbar() {
+  const n = state.selected.size;
+  $("#bulkbar").hidden = n === 0;
+  $("#bulkCount").textContent = n;
+}
+
+$("#groupRows").addEventListener("click", (e) => {
+  const check = e.target.closest("[data-check]");
+  if (check) {
+    const i = Number(check.dataset.check);
+    state.selected.has(i) ? state.selected.delete(i) : state.selected.add(i);
+    renderGroups();
+    return;
+  }
+  const toggle = e.target.closest("[data-toggle]");
+  if (toggle) {
+    const i = Number(toggle.dataset.toggle);
+    GROUPS[i].enabled = !GROUPS[i].enabled;
+    renderGroups();
+    toast(GROUPS[i].enabled ? `已启用「${GROUPS[i].name}」` : `已停用「${GROUPS[i].name}」`);
+    return;
+  }
+  const tr = e.target.closest("tr[data-i]");
+  if (tr) openDrawer(Number(tr.dataset.i));
+});
+
+$("#checkAll").addEventListener("click", () => {
+  const rows = visibleGroups();
+  const all = rows.every((g) => state.selected.has(g.i));
+  rows.forEach((g) => (all ? state.selected.delete(g.i) : state.selected.add(g.i)));
+  renderGroups();
+});
+
+$("#groupSearch").addEventListener("input", (e) => {
+  state.q = e.target.value;
+  renderGroups();
+});
+
+$("#groupFilters").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-filter]");
+  if (!btn) return;
+  state.filter = btn.dataset.filter;
+  $$("#groupFilters .filter").forEach((b) => b.classList.toggle("on", b === btn));
+  renderGroups();
+});
+
+$("#bulkbar").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-bulk]");
+  if (!btn) return;
+  const act = btn.dataset.bulk;
+  const n = state.selected.size;
+  if (act === "clear") {
+    state.selected.clear();
+    renderGroups();
+    return;
+  }
+  if (act === "enable" || act === "disable") {
+    state.selected.forEach((i) => (GROUPS[i].enabled = act === "enable"));
+    toast(`已${act === "enable" ? "启用" : "停用"} ${n} 个群组`, "ok");
+  }
+  if (act === "delete") {
+    toast(`已删除 ${n} 个群组（演示）`, "err");
+  }
+  state.selected.clear();
+  renderGroups();
+});
+
+/* ── charts ─────────────────────────────────── */
+let uid = 0;
+function niceMax(value, ticks) {
+  if (value <= 0) return ticks;
+  const raw = value / ticks;
+  const exp = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+    if (m * exp >= raw) return m * exp * ticks;
+  }
+  return 10 * exp * ticks;
+}
+
+function lineChart(el, { series, labels, yTicks = 4 }) {
+  const svg = el.querySelector(".plot");
+  const H = Number(getComputedStyle(el).getPropertyValue("--h")) || 180;
+  const W = 1000, padT = 6, padB = 6;
+  const max = niceMax(Math.max(...series.flatMap((s) => s.values)), yTicks);
+  const n = series[0].values.length;
+  const x = (i) => (i / (n - 1)) * W;
+  const y = (v) => padT + (1 - v / max) * (H - padT - padB);
+
+  let out = `<defs>`;
+  series.forEach((s, k) => {
+    if (!s.area) return;
+    out += `<linearGradient id="g${uid}${k}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${s.color}" stop-opacity=".26"/>
+      <stop offset="100%" stop-color="${s.color}" stop-opacity="0"/>
+    </linearGradient>`;
+  });
+  out += `</defs>`;
+
+  for (let i = 0; i <= yTicks; i++) {
+    const gy = padT + (i / yTicks) * (H - padT - padB);
+    out += `<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="rgba(255,255,255,.06)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  }
+
+  series.forEach((s, k) => {
+    const d = s.values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+    if (s.area) {
+      out += `<path d="${d} L${W} ${H - padB} L0 ${H - padB} Z" fill="url(#g${uid}${k})" stroke="none"/>`;
+    }
+    out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.6"
+      stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity="${s.dim ? ".55" : "1"}"/>`;
+  });
+
+  out += `<line class="guide" x1="0" y1="${padT}" x2="0" y2="${H - padB}" stroke="rgba(255,255,255,.18)"
+    stroke-width="1" vector-effect="non-scaling-stroke" opacity="0"/>`;
+  svg.innerHTML = out;
+
+  const yLabels = el.querySelector(".y-labels");
+  yLabels.innerHTML = Array.from({ length: yTicks + 1 }, (_, i) => {
+    const v = Math.round((max / yTicks) * (yTicks - i));
+    return `<span>${v.toLocaleString()}</span>`;
+  }).join("");
+
+  const xLabels = el.querySelector(".x-labels");
+  const step = Math.max(1, Math.ceil((n - 1) / 5));
+  xLabels.innerHTML = labels
+    .map((l, i) => (i % step === 0 || i === n - 1 ? `<span>${esc(l)}</span>` : ""))
+    .join("");
+  xLabels.style.display = "flex";
+  xLabels.style.justifyContent = "space-between";
+
+  const tt = el.querySelector(".tt");
+  const guide = svg.querySelector(".guide");
+  const move = (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+    const idx = Math.round(ratio * (n - 1));
+    const px = rect.left + ratio * rect.width;
+    tt.innerHTML = `<div class="tt-date">${esc(labels[idx])}</div>` + series.map((s) =>
+      `<div class="tt-row"><span class="dot" style="background:${s.color}"></span>${esc(s.name)} <b style="margin-left:auto;padding-left:12px">${s.values[idx].toLocaleString()}</b></div>`
+    ).join("");
+    tt.style.left = `${(ratio * rect.width).toFixed(1)}px`;
+    tt.style.top = `${y(series[0].values[idx]) - 10}px`;
+    tt.classList.add("on");
+    guide.setAttribute("x1", (ratio * W).toFixed(1));
+    guide.setAttribute("x2", (ratio * W).toFixed(1));
+    guide.setAttribute("opacity", "1");
+  };
+  svg.addEventListener("mousemove", move);
+  svg.addEventListener("mouseleave", () => {
+    tt.classList.remove("on");
+    guide.setAttribute("opacity", "0");
+  });
+  uid++;
+}
+
+const DAYS14 = ["12-04","12-05","12-06","12-07","12-08","12-09","12-10","12-11","12-12","12-13","12-14","12-15","12-16","今天"];
+lineChart($("#trendChart"), {
+  labels: DAYS14,
+  series: [
+    { name: "成功", color: "#8b93ff", area: true, values: [124,127,126,118,125,128,122,120,127,126,124,128,126,126] },
+    { name: "失败", color: "#e5484d", dim: true, values: [4,1,2,10,3,0,6,8,1,2,4,0,2,2] },
+  ],
+});
+
+const DAYS30 = Array.from({ length: 30 }, (_, i) => {
+  const d = new Date(2026, 10, 18 + i);
+  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+});
+const ok30 = [96,101,99,104,102,108,106,110,105,112,109,115,111,117,114,119,116,121,118,122,119,124,120,125,121,123,118,122,119,121];
+const part30 = [9,7,8,6,7,5,6,4,6,3,5,4,5,3,4,2,4,3,3,2,3,2,3,2,2,2,3,2,3,2];
+
+lineChart($("#successChart"), {
+  labels: DAYS30,
+  series: [
+    { name: "成功", color: "#8b93ff", area: true, values: ok30 },
+    { name: "部分", color: "#e2b53e", dim: true, values: part30 },
+  ],
+});
+
+const points30 = ok30.map((v, i) => Math.round(v * (1.6 + i * 0.012) + 320));
+lineChart($("#pointsChart"), {
+  labels: DAYS30,
+  series: [{ name: "积分", color: "#4cb782", area: true, values: points30 }],
+});
+
+/* bars */
+const BAR_DATA = [
+  ["每日积分乐园", 99.2], ["卡片收藏家", 98.7], ["早起打卡挑战", 97.4],
+  ["签到打卡交流群", 96.8], ["摸鱼学研究会", 95.1], ["深夜电台", 93.6],
+  ["数字花园", 88.2], ["电报签到联盟", 71.4],
+];
+$("#groupBars").innerHTML = BAR_DATA.map(([nm, p]) => `
+  <div class="bar-row">
+    <div>
+      <div class="nm">${esc(nm)}</div>
+      <div class="bar-track"><i style="width:${p}%"></i></div>
+    </div>
+    <div class="pct">${p}%</div>
+  </div>`).join("");
+
+/* heatmap */
+const seedRand = (s) => { const x = Math.sin(s * 9301 + 49297) * 233280; return x - Math.floor(x); };
+$("#heatmap").innerHTML = Array.from({ length: 28 * 7 }, (_, i) => {
+  const v = seedRand(i + 3);
+  const level = v > .92 ? 4 : v > .72 ? 3 : v > .45 ? 2 : v > .2 ? 1 : 0;
+  return `<i data-v="${level}" title="${level * 8} 次签到"></i>`;
+}).join("");
+
+
+/* ── add-group modal ────────────────────────── */
+const DIALOGS = [
+  { name: "签到打卡交流群",   id: "-1002384756102", type: "supergroup" },
+  { name: "摸鱼俱乐部",       id: "-1001877320441", type: "supergroup" },
+  { name: "每日积分乐园",     id: "@points_park",   type: "bot" },
+  { name: "星际矿工联盟",     id: "-1005521903774", type: "supergroup" },
+  { name: "夜猫子集中营",     id: "-1003390281665", type: "group" },
+  { name: "早起打卡挑战",     id: "@early_bird",    type: "bot" },
+  { name: "卡片收藏家",       id: "-1004419025517", type: "supergroup" },
+  { name: "AI 绘画签到群",    id: "-1006638172049", type: "group" },
+  { name: "深夜电台",         id: "-1008827364519", type: "channel" },
+  { name: "未加入的新群",     id: "-1009900112233", type: "supergroup" },
+];
+const picked = new Set([0, 2, 7]);
+
+function renderPicks() {
+  $("#pickList").innerHTML = DIALOGS.map((d, i) => `
+    <div class="pick-row ${picked.has(i) ? "sel" : ""}" data-pick="${i}">
+      <button class="checkbox ${picked.has(i) ? "on" : ""}" aria-label="选择">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><use href="#i-check"/></svg>
+      </button>
+      <span class="chat-avatar">${esc(initials(d.name))}</span>
+      <div style="min-width:0">
+        <div class="pick-name">${esc(d.name)}</div>
+        <div class="pick-id">${esc(d.id)}</div>
+      </div>
+      <span class="pick-type">${d.type}</span>
+    </div>`).join("");
+  $("#pickCount").textContent = `已选 ${picked.size} 个`;
+  $("#pickAdd").textContent = picked.size ? `添加 ${picked.size} 个群组` : "添加群组";
+}
+
+function openAddModal() {
+  $("#addModal").hidden = false;
+  renderPicks();
+}
+function closeAddModal() {
+  $("#addModal").hidden = true;
+}
+
+$("#addGroupBtn").addEventListener("click", openAddModal);
+$("#addModal").addEventListener("click", (e) => {
+  if (e.target.closest("[data-close-modal]")) { closeAddModal(); return; }
+  const row = e.target.closest("[data-pick]");
+  if (row) {
+    const i = Number(row.dataset.pick);
+    picked.has(i) ? picked.delete(i) : picked.add(i);
+    renderPicks();
+  }
+});
+$("#pickAdd").addEventListener("click", () => {
+  if (!picked.size) { toast("请先选择至少一个群组", "err"); return; }
+  closeAddModal();
+  go("groups");
+  toast(`已添加 ${picked.size} 个群组`, "ok");
+  picked.clear();
+});
+
+/* ── dashboard run simulation ───────────────── */
+let drawerIdx = null;
+
+function sparkline(el, values, color) {
+  const W = 320, H = 46;
+  const min = Math.min(...values), max = Math.max(...values);
+  const x = (i) => (i / (values.length - 1)) * W;
+  const y = (v) => 5 + (1 - (v - min) / (max - min || 1)) * (H - 10);
+  const d = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  el.innerHTML =
+    `<path d="${d} L${W} ${H} L0 ${H} Z" fill="${color}" opacity=".1" stroke="none"/>` +
+    `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+}
+
+function openDrawer(i) {
+  const g = GROUPS[i];
+  drawerIdx = i;
+  const st = STATUS[g.enabled ? g.status : "paused"];
+  $("#dAvatar").textContent = initials(g.name);
+  $("#dName").textContent = g.name;
+  $("#dId").textContent = g.id;
+  $("#dStatus").innerHTML = chip(g.enabled ? g.status : "paused");
+  $("#dToday").textContent = g.enabled ? `${st.label} · ${g.time}` : "已停用，不参与调度";
+  $("#dLast").textContent = g.time;
+  $("#dPoints").textContent = `+${g.total.toLocaleString()}`;
+  $("#dEnabled").setAttribute("aria-checked", String(g.enabled));
+
+  const dayPts = Math.max(1, Math.round(g.total / 24));
+  const recent = [
+    ["今天", g.status === "failed" || g.status === "timeout" ? "失败" : g.status === "unverified" ? "未确认" : "成功", g.points],
+    ["昨天", "成功", dayPts],
+    ["12-15", "成功", Math.round(dayPts * 1.1)],
+    ["12-14", g.status === "partial" ? "部分" : "成功", Math.round(dayPts * 0.8)],
+    ["12-13", "成功", dayPts],
+  ];
+  $("#dRecent").innerHTML = recent.map(([d, s, p]) => {
+    const color = s === "成功" ? "var(--green)" : s === "失败" ? "var(--red)" : "var(--amber)";
+    return `<div class="mini-row">
+      <span class="d">${d}</span>
+      <span class="s"><span class="dot" style="background:${color}"></span>${s}</span>
+      <span class="p">${p ? "+" + p : "—"}</span>
+    </div>`;
+  }).join("");
+
+  const base = Math.max(g.points, 20);
+  sparkline(
+    $("#dSpark"),
+    Array.from({ length: 30 }, (_, k) => Math.round(base * (0.72 + 0.28 * Math.sin(k / 2.6)) + k * 0.5)),
+    "#4cb782",
+  );
+
+  $("#drawer").hidden = false;
+  $("#drawerBackdrop").hidden = false;
+  requestAnimationFrame(() => {
+    $("#drawer").classList.add("open");
+    $("#drawerBackdrop").classList.add("open");
+  });
+}
+
+function closeDrawer() {
+  const d = $("#drawer"), b = $("#drawerBackdrop");
+  d.classList.remove("open");
+  b.classList.remove("open");
+  setTimeout(() => { d.hidden = true; b.hidden = true; }, 200);
+}
+
+$("#dClose").addEventListener("click", closeDrawer);
+$("#dCancel").addEventListener("click", closeDrawer);
+$("#drawerBackdrop").addEventListener("click", closeDrawer);
+$("#dSave").addEventListener("click", () => {
+  if (drawerIdx !== null) {
+    GROUPS[drawerIdx].enabled = $("#dEnabled").getAttribute("aria-checked") === "true";
+    renderGroups();
+  }
+  closeDrawer();
+  toast("已保存更改", "ok");
+});
+$("#dEnabled").addEventListener("click", (e) => {
+  const el = e.currentTarget;
+  el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true");
+});
+
+let running = false;
+$("#runNowBtn").addEventListener("click", () => {
+  if (running) return;
+  running = true;
+  const pill = $("#statusPill");
+  const text = $("#statusText");
+  const bar = $("#runProgress");
+  const fill = bar.querySelector("i");
+  pill.classList.add("is-running");
+  bar.hidden = false;
+  fill.style.width = "0%";
+
+  let n = 0;
+  const total = 128;
+  const timer = setInterval(() => {
+    n = Math.min(total, n + Math.ceil(Math.random() * 9));
+    text.textContent = `正在执行 ${n} / ${total}`;
+    fill.style.width = `${(n / total) * 100}%`;
+    if (n >= total) {
+      clearInterval(timer);
+      setTimeout(() => {
+        pill.classList.remove("is-running");
+        text.textContent = "调度运行中";
+        bar.hidden = true;
+        running = false;
+        toast("执行完成 · 126 / 128 成功", "ok");
+      }, 420);
+    }
+  }, 120);
+});
+
+$("#stopBtn").addEventListener("click", () => {
+  const text = $("#statusText");
+  const stopped = text.textContent === "调度已停止";
+  text.textContent = stopped ? "调度运行中" : "调度已停止";
+  $("#statusPill").style.color = stopped ? "" : "var(--amber-lt)";
+  toast(stopped ? "已恢复调度" : "已停止调度，正在执行的轮次会继续完成");
+});
+
+$("#retryFailed").addEventListener("click", () => {
+  toast("已开始重跑 3 个失败群组");
+  setTimeout(() => toast("重跑完成 · 2 个成功，1 个仍失败", "err"), 1600);
+});
+
+/* ── history expand ─────────────────────────── */
+$$(".run-head").forEach((h) => h.addEventListener("click", () => h.parentElement.classList.toggle("open")));
+
+/* ── settings toggles ───────────────────────── */
+$$(".switch[role='switch']").forEach((s) =>
+  s.addEventListener("click", () => {
+    if (s.dataset.toggle) return;
+    s.setAttribute("aria-checked", s.getAttribute("aria-checked") === "true" ? "false" : "true");
+  })
+);
+
+/* ── palette ────────────────────────────────── */
+const COMMANDS = [
+  { icon: "i-grid",     label: "前往仪表盘", hint: "G D", run: () => go("dashboard") },
+  { icon: "i-users",    label: "前往群组",   hint: "G C", run: () => go("groups") },
+  { icon: "i-clock",    label: "前往历史",   hint: "G H", run: () => go("history") },
+  { icon: "i-chart",    label: "前往统计",   hint: "G S", run: () => go("charts") },
+  { icon: "i-gear",     label: "前往设置",   hint: "G ,", run: () => go("settings") },
+  { icon: "i-play",     label: "立即运行一轮", hint: "",  run: () => $("#runNowBtn").click() },
+  { icon: "i-pause",    label: "停止调度",    hint: "",  run: () => $("#stopBtn").click() },
+  { icon: "i-plus",     label: "添加群组",    hint: "C", run: () => { go("groups"); openAddModal(); } },
+  { icon: "i-download", label: "导出历史 CSV", hint: "E", run: () => toast("已导出 history.csv", "ok") },
+  { icon: "i-refresh",  label: "刷新对话列表", hint: "R", run: () => toast("正在刷新对话列表…") },
+];
+
+let paletteIdx = 0;
+let paletteItems = COMMANDS;
+
+function renderPalette(q = "") {
+  paletteItems = COMMANDS.filter((c) => !q || c.label.toLowerCase().includes(q.toLowerCase()));
+  paletteIdx = Math.min(paletteIdx, Math.max(0, paletteItems.length - 1));
+  $("#paletteList").innerHTML = paletteItems.map((c, i) => `
+    <button class="palette-item ${i === paletteIdx ? "on" : ""}" data-cmd="${i}">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><use href="#${c.icon}"/></svg>
+      <span>${esc(c.label)}</span>
+      ${c.hint ? `<span class="hint">${c.hint}</span>` : ""}
+    </button>`).join("") || `<div style="padding:18px;text-align:center;color:var(--text-3);font-size:12px">没有匹配的命令</div>`;
+}
+
+function openPalette() {
+  $("#palette").hidden = false;
+  paletteIdx = 0;
+  $("#paletteInput").value = "";
+  renderPalette();
+  setTimeout(() => $("#paletteInput").focus(), 10);
+}
+function closePalette() {
+  $("#palette").hidden = true;
+}
+function runPalette(i) {
+  const c = paletteItems[i];
+  if (!c) return;
+  closePalette();
+  c.run();
+}
+
+$("#searchBtn").addEventListener("click", openPalette);
+$("#palette").addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]")) closePalette();
+  const item = e.target.closest("[data-cmd]");
+  if (item) runPalette(Number(item.dataset.cmd));
+});
+$("#paletteInput").addEventListener("input", (e) => {
+  paletteIdx = 0;
+  renderPalette(e.target.value);
+});
+
+document.addEventListener("keydown", (e) => {
+  const paletteOpen = !$("#palette").hidden;
+  if (e.key === "Escape" && !$("#drawer").hidden) {
+    closeDrawer();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    paletteOpen ? closePalette() : openPalette();
+    return;
+  }
+  if (!paletteOpen) return;
+  if (e.key === "Escape") closePalette();
+  if (e.key === "ArrowDown") { e.preventDefault(); paletteIdx = Math.min(paletteItems.length - 1, paletteIdx + 1); renderPalette($("#paletteInput").value); }
+  if (e.key === "ArrowUp") { e.preventDefault(); paletteIdx = Math.max(0, paletteIdx - 1); renderPalette($("#paletteInput").value); }
+  if (e.key === "Enter") { e.preventDefault(); runPalette(paletteIdx); }
+});
+
+/* ── boot ───────────────────────────────────── */
+renderGroups();
+const initialPage = new URLSearchParams(location.search).get("page");
+if (initialPage && TITLES[initialPage]) go(initialPage);
+</script>
+</body>
+</html>
