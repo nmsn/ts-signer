@@ -1,12 +1,18 @@
 import fs from "node:fs";
 import {
+  createDefaultChat,
   loginAndListDialogs,
   loadConfig,
+  mergeChatSelection,
+  normalizeChatKey,
+  parseChatTarget,
+  parseChatTargets,
   parseSignAt,
   saveConfig,
   type SignAction,
   type SignChat,
   type SignerConfig,
+  type ChatTarget,
   workdirPaths,
 } from "@ts-signer/core";
 import {
@@ -22,11 +28,6 @@ import {
 } from "@clack/prompts";
 
 class WizardCancelled extends Error {}
-
-type ChatTarget = {
-  id: number | string;
-  name?: string;
-};
 
 type TargetInputMode = "recent" | "batch" | "manual";
 
@@ -49,47 +50,6 @@ function nonNegativeInteger(value: string | undefined): string | undefined {
   if (!value?.trim() || !Number.isSafeInteger(parsed) || parsed < 0) {
     return "Enter a non-negative integer";
   }
-}
-
-function parseChatId(value: string): number | string {
-  const trimmed = value.trim();
-  if (/^-?\d+$/.test(trimmed)) {
-    const numeric = Number(trimmed);
-    if (Number.isSafeInteger(numeric)) {
-      return numeric;
-    }
-  }
-  return trimmed;
-}
-
-function parseChatTargets(input: string): ChatTarget[] {
-  const values = input.split(/[\s,;]+/).filter(Boolean);
-  if (values.length === 0) {
-    throw new Error("Enter at least one chat ID or @username");
-  }
-
-  const targets = new Map<string, ChatTarget>();
-  for (const value of values) {
-    let id: number | string;
-    if (/^-?\d+$/.test(value)) {
-      const numericId = Number(value);
-      if (!Number.isSafeInteger(numericId)) {
-        throw new Error(`Chat ID is outside the safe integer range: ${value}`);
-      }
-      id = numericId;
-    } else if (/^@[A-Za-z0-9_]+$/.test(value)) {
-      id = value;
-    } else {
-      throw new Error(`Invalid chat ID or @username: ${value}`);
-    }
-
-    const key = String(id).toLowerCase();
-    if (!targets.has(key)) {
-      targets.set(key, { id });
-    }
-  }
-
-  return [...targets.values()];
 }
 
 async function promptAction(type: SignAction["type"]): Promise<SignAction> {
@@ -153,13 +113,9 @@ async function configureSharedChatSettings(
 ): Promise<SignChat[]> {
   const actions = await promptActions();
   const deleteAfter = await promptDeleteAfter();
-  return targets.map(({ id, name }) => ({
-    chat_id: id,
-    ...(name ? { name } : {}),
-    delete_after: deleteAfter,
-    action_interval: 1,
-    actions: actions.map((action) => ({ ...action })),
-  }));
+  return targets.map((target) =>
+    createDefaultChat(target, { actions, deleteAfter }),
+  );
 }
 
 async function selectRecentChats(
@@ -168,7 +124,7 @@ async function selectRecentChats(
 ): Promise<SignChat[]> {
   const existingById = new Map(
     (existingConfig?.chats ?? []).map((chat) => [
-      String(chat.chat_id).toLowerCase(),
+      normalizeChatKey(chat.chat_id),
       chat,
     ]),
   );
@@ -176,7 +132,7 @@ async function selectRecentChats(
   const optionsById = new Map<string, { value: string; label: string }>();
 
   for (const dialog of dialogs) {
-    const key = String(dialog.id).toLowerCase();
+    const key = normalizeChatKey(dialog.id);
     targetsById.set(key, { id: dialog.id, name: dialog.name });
     optionsById.set(key, {
       value: key,
@@ -185,7 +141,7 @@ async function selectRecentChats(
   }
 
   for (const chat of existingConfig?.chats ?? []) {
-    const key = String(chat.chat_id).toLowerCase();
+    const key = normalizeChatKey(chat.chat_id);
     if (optionsById.has(key)) {
       continue;
     }
@@ -207,7 +163,7 @@ async function selectRecentChats(
   );
 
   const selectedTargets = selectedIds.map((id) => {
-    const key = id.toLowerCase();
+    const key = normalizeChatKey(id);
     const target = targetsById.get(key);
     if (!target) {
       throw new Error(`Unable to resolve selected chat: ${id}`);
@@ -224,16 +180,18 @@ async function selectRecentChats(
     addedChats.map((chat) => [String(chat.chat_id).toLowerCase(), chat]),
   );
 
-  return selectedTargets.map(({ key }) => {
-    const existing = existingById.get(key);
-    if (existing) {
-      return existing;
-    }
-    const added = addedById.get(key);
-    if (!added) {
-      throw new Error(`Unable to configure selected chat: ${key}`);
-    }
-    return added;
+  return mergeChatSelection({
+    existing: existingConfig?.chats ?? [],
+    selected: selectedTargets.map(({ target }) => target),
+    createChat(target) {
+      const added = addedById.get(normalizeChatKey(target.id));
+      if (!added) {
+        throw new Error(
+          `Unable to configure selected chat: ${normalizeChatKey(target.id)}`,
+        );
+      }
+      return added;
+    },
   });
 }
 
@@ -255,11 +213,13 @@ async function promptChat(): Promise<SignChat> {
   const deleteAfter = await promptDeleteAfter();
 
   return {
-    chat_id: parseChatId(chatId),
-    ...(name ? { name } : {}),
-    delete_after: deleteAfter,
-    action_interval: 1,
-    actions,
+    ...createDefaultChat(
+      {
+        id: parseChatTarget(chatId),
+        ...(name ? { name } : {}),
+      },
+      { actions, deleteAfter },
+    ),
   };
 }
 
@@ -357,7 +317,10 @@ export async function runInitWizard(workdir: string): Promise<void> {
     );
 
     const config: SignerConfig = {
-      version: 1,
+      version: 2,
+      ...(existingConfig?.timezone
+        ? { timezone: existingConfig.timezone }
+        : {}),
       sign_at: parseSignAt(signAtInput),
       random_seconds: Number(randomSecondsInput),
       sign_interval: 1,

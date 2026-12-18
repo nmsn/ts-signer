@@ -61,13 +61,14 @@ describe("runInitWizard", () => {
       fs.readFileSync(path.join(workdir, "config.json"), "utf8"),
     );
     expect(config).toEqual({
-      version: 1,
+      version: 2,
       sign_at: "0 6 * * *",
       random_seconds: 30,
       sign_interval: 1,
       chats: [
         {
           chat_id: "@daily_bot",
+          enabled: true,
           delete_after: null,
           action_interval: 1,
           actions: [

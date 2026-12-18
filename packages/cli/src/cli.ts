@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import {
   CORE_VERSION,
+  createAccountProfile,
+  listAccountProfiles,
+  logoutAccountProfile,
   SqliteSignRecordStore,
-  createTelegramBridge,
-  createTelegramClient,
   ensureWorkdir,
   loadConfig,
   loadCredentials,
@@ -13,15 +14,18 @@ import {
   resolveAccountWorkdir,
   resolveWorkdir,
   workdirPaths,
-  runScheduler,
+  WorkdirBusyError,
   saveCredentials,
-  signOnce,
   type SignHistoryReply,
   type SignHistoryRun,
   type SignRunResult,
+  SignerRuntime,
+  acquireWorkdirLock,
+  withWorkdirLock,
 } from "@ts-signer/core";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { cancel, isCancel, password, text } from "@clack/prompts";
 import { defineCommand, runMain } from "citty";
 import { runInitWizard } from "./wizard.js";
@@ -40,7 +44,11 @@ let selectedProfile = "default";
 
 function printSignResult(result: SignRunResult): void {
   if (result.skipped) {
-    console.log("Today's check-in is already complete; skipped.");
+    console.log(
+      result.skipReason === "no_enabled_chats"
+        ? "No enabled chats are configured; skipped."
+        : "Today's check-in is already complete; skipped.",
+    );
     return;
   }
 
@@ -107,8 +115,9 @@ function printHistory(runs: SignHistoryRun[]): void {
   } satisfies Record<SignHistoryRun["executionStatus"], string>;
 
   for (const run of runs) {
+    const status = run.terminationReason ?? run.executionStatus;
     console.log(
-      `#${run.id} ${formatDate(run.startedAt)} ${run.trigger} — ${statuses[run.executionStatus]}`,
+      `#${run.id} ${formatDate(run.startedAt)} ${run.trigger} — ${status === "cancelled" ? "cancelled" : status === "interrupted" ? "interrupted" : statuses[status]}`,
     );
     for (const chat of run.chats) {
       const name = chat.chatName ? `${chat.chatName} ` : "";
@@ -121,6 +130,12 @@ function printHistory(runs: SignHistoryRun[]): void {
       );
       if (chat.error) {
         console.log(`    Error: ${chat.error}`);
+      }
+      for (const action of chat.actions) {
+        const code = action.errorCode ? ` (${action.errorCode})` : "";
+        console.log(
+          `    Action ${action.position + 1}: ${action.type} — ${action.resultStatus}${code}`,
+        );
       }
       if (chat.replies.length === 0) {
         console.log("    No replies observed.");
@@ -191,9 +206,11 @@ const login = defineCommand({
     description: "Log in to Telegram and list recent dialogs",
   },
   async run() {
-    await ensureCredentials(workdir);
-    const dialogs = await loginAndListDialogs(workdir);
-    console.table(dialogs);
+    await withWorkdirLock(workdir, async () => {
+      await ensureCredentials(workdir);
+      const dialogs = await loginAndListDialogs(workdir);
+      console.table(dialogs);
+    });
   },
 });
 
@@ -203,20 +220,14 @@ const logout = defineCommand({
     description: "Log out the Telegram account selected by --profile",
   },
   async run() {
-    const { sessionDir } = workdirPaths(workdir);
-    const sessionFile = path.join(sessionDir, "telegram.session");
-    if (!fs.existsSync(sessionFile)) {
-      console.log(`No local Telegram session found for profile "${selectedProfile}".`);
-      return;
-    }
-
-    const client = createTelegramClient(workdir);
-    try {
-      await client.logOut();
+    await withWorkdirLock(workdir, async () => {
+      const loggedOut = await logoutAccountProfile(workdir);
+      if (!loggedOut) {
+        console.log(`No local Telegram session found for profile "${selectedProfile}".`);
+        return;
+      }
       console.log(`Logged out profile "${selectedProfile}" from Telegram.`);
-    } finally {
-      await client.destroy();
-    }
+    });
   },
 });
 
@@ -226,21 +237,13 @@ const accountList = defineCommand({
     description: "List local account profiles",
   },
   run() {
-    const accountsDir = path.join(baseWorkdir, "accounts");
-    const profiles = [{ name: "default", dir: baseWorkdir }];
-    if (fs.existsSync(accountsDir)) {
-      for (const entry of fs.readdirSync(accountsDir, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
-          profiles.push({ name: entry.name, dir: path.join(accountsDir, entry.name) });
-        }
-      }
-    }
-
     console.table(
-      profiles.map(({ name, dir }) => ({
+      listAccountProfiles(baseWorkdir).map(({ name, workdir: profileWorkdir }) => ({
         profile: name,
         selected: name === selectedProfile ? "✓" : "",
-        session: fs.existsSync(path.join(workdirPaths(dir).sessionDir, "telegram.session"))
+        session: fs.existsSync(
+          path.join(workdirPaths(profileWorkdir).sessionDir, "telegram.session"),
+        )
           ? "file present"
           : "file missing",
       })),
@@ -266,17 +269,20 @@ const accountAdd = defineCommand({
       throw new Error('The profile name "default" is reserved for the base work directory.');
     }
     const profileWorkdir = resolveAccountWorkdir(baseWorkdir, name);
-    if (fs.existsSync(profileWorkdir)) {
+    if (listAccountProfiles(baseWorkdir).some((profile) => profile.name === name)) {
       throw new Error(
         `Profile "${name}" already exists. To log in or retry, run: ts-signer --profile ${name} login`,
       );
     }
 
-    await ensureCredentials(profileWorkdir);
-    const dialogs = await loginAndListDialogs(profileWorkdir);
-    console.log(`Profile "${name}" logged in. Recent dialogs:`);
-    console.table(dialogs);
-    console.log(`Use it with: ts-signer --profile ${name} init`);
+    await withWorkdirLock(profileWorkdir, async () => {
+      createAccountProfile(baseWorkdir, name);
+      await ensureCredentials(profileWorkdir);
+      const dialogs = await loginAndListDialogs(profileWorkdir);
+      console.log(`Profile "${name}" logged in. Recent dialogs:`);
+      console.table(dialogs);
+      console.log(`Use it with: ts-signer --profile ${name} init`);
+    });
   },
 });
 
@@ -297,7 +303,7 @@ const init = defineCommand({
     description: "Create an interactive signer configuration",
   },
   async run() {
-    await runInitWizard(workdir);
+    await withWorkdirLock(workdir, () => runInitWizard(workdir));
   },
 });
 
@@ -307,28 +313,19 @@ const runOnce = defineCommand({
     description: "Run one sign-in round even if it already ran",
   },
   async run() {
-    const config = loadConfig(workdir);
-    const store = new SqliteSignRecordStore(workdir);
+    const runtime = new SignerRuntime({
+      workdir,
+      config: loadConfig(workdir),
+    });
     try {
-      const client = createTelegramClient(workdir);
-      try {
-        await client.start();
-        const result = await signOnce({
-          config,
-          bridge: createTelegramBridge(client),
-          store,
-          force: true,
-          trigger: "manual",
-        });
-        printSignResult(result);
-        if (!result.success) {
-          process.exitCode = 1;
-        }
-      } finally {
-        await client.destroy();
+      const { result } = await runtime.runOnce({ force: true, trigger: "manual" });
+      const signResult = await result;
+      printSignResult(signResult);
+      if (!signResult.success) {
+        process.exitCode = 1;
       }
     } finally {
-      store.close();
+      await runtime.close();
     }
   },
 });
@@ -349,11 +346,30 @@ const history = defineCommand({
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new Error("History limit must be an integer from 1 to 100.");
     }
-    const store = new SqliteSignRecordStore(workdir);
+    let releaseLock: (() => void) | undefined;
+    let store: SqliteSignRecordStore | undefined;
+    try {
+      releaseLock = acquireWorkdirLock(workdir);
+      store = new SqliteSignRecordStore(workdir);
+      store.recoverInterruptedRuns(new Date());
+    } catch (error) {
+      store?.close();
+      store = undefined;
+      releaseLock?.();
+      releaseLock = undefined;
+      if (!(error instanceof WorkdirBusyError)) {
+        throw error;
+      }
+      store = new SqliteSignRecordStore(workdir, { readOnly: true });
+    }
+    if (!store) {
+      throw new Error("Unable to open the history database.");
+    }
     try {
       printHistory(store.listRuns(limit));
     } finally {
       store.close();
+      releaseLock?.();
     }
   },
 });
@@ -364,67 +380,38 @@ const run = defineCommand({
     description: "Run sign-in rounds on the configured schedule",
   },
   async run() {
-    const config = loadConfig(workdir);
-    const store = new SqliteSignRecordStore(workdir);
-    let client: ReturnType<typeof createTelegramClient> | undefined;
-    let stopped = false;
-    let wakeSleep: (() => void) | undefined;
-
+    const runtime = new SignerRuntime({
+      workdir,
+      config: loadConfig(workdir),
+    });
+    let stopRequested = false;
+    let resolveStop!: () => void;
+    const stopped = new Promise<void>((resolve) => {
+      resolveStop = resolve;
+    });
     const stop = () => {
-      stopped = true;
-      wakeSleep?.();
+      if (stopRequested) return;
+      stopRequested = true;
+      void runtime.stopScheduler().finally(resolveStop);
     };
-    const sleep = (ms: number): Promise<void> =>
-      new Promise((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(timer);
-          if (wakeSleep === finish) {
-            wakeSleep = undefined;
-          }
-          resolve();
-        };
-        const timer = setTimeout(finish, ms);
-        wakeSleep = finish;
-        if (stopped) {
-          finish();
-        }
-      });
+    const unsubscribe = runtime.subscribe((event) => {
+      if (event.type === "run-finished") {
+        printSignResult(event.result);
+      } else if (event.type === "runtime-error") {
+        console.error(`Runtime ${event.code}: ${event.message}`);
+      }
+    });
 
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
-
     try {
-      client = createTelegramClient(workdir);
-      const bridge = createTelegramBridge(client);
-      await client.start();
-      await runScheduler({
-        config,
-        shouldStop: () => stopped,
-        sleep,
-        tick: async () => {
-          const result = await signOnce({
-            config,
-            bridge,
-            store,
-            force: false,
-            trigger: "scheduled",
-          });
-          printSignResult(result);
-        },
-      });
+      await runtime.startScheduler();
+      if (!stopRequested) await stopped;
     } finally {
       process.removeListener("SIGINT", stop);
       process.removeListener("SIGTERM", stop);
-      try {
-        await client?.destroy();
-      } finally {
-        store.close();
-      }
+      unsubscribe();
+      await runtime.close();
     }
   },
 });
@@ -461,4 +448,18 @@ const main = defineCommand({
   },
 });
 
-await runMain(main);
+function isDirectExecution(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return pathToFileURL(fs.realpathSync(entry)).href === import.meta.url;
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectExecution()) {
+  await runMain(main);
+}
+
+export { main };
