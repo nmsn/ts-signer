@@ -8,6 +8,18 @@ export {
   ensureWorkdir,
 } from "./paths.js";
 export {
+  acquireWorkdirLock,
+  withWorkdirLock,
+  WorkdirBusyError,
+  type WorkdirLock,
+} from "./lock.js";
+export {
+  createAccountProfile,
+  listAccountProfiles,
+  logoutAccountProfile,
+  type AccountProfile,
+} from "./accounts.js";
+export {
   signerConfigSchema,
   parseSignAt,
   loadConfig,
@@ -17,19 +29,50 @@ export {
   type SignAction,
 } from "./config.js";
 export {
+  createDefaultChat,
+  mergeChatSelection,
+  normalizeChatKey,
+  parseChatTarget,
+  parseChatTargets,
+  type ChatTarget,
+  type DefaultChatOptions,
+} from "./config-edit.js";
+export {
   JsonSignRecordStore,
   SqliteSignRecordStore,
+  HistoryStoreWriteLockRequiredError,
+  HistoryStoreNotFoundError,
   type SignRecordStore,
   type SignHistoryStore,
+  type SignHistoryAction,
+  type SignHistoryActionStatus,
+  type SignHistoryCursor,
   type SignRunTrigger,
   type SignHistoryRun,
   type SignHistoryChat,
+  type SignHistorySummary,
+  type SignHistoryPage,
+  type RunFilter,
+  type DailyHistoryStat,
+  type DailyHistoryStatFilter,
   type SignHistoryReply,
   type SignExecutionStatus,
   type SignReplySenderType,
 } from "./store.js";
 export { needSign, computeNextRun, type SignState } from "./schedule.js";
 export { runScheduler, type SchedulerOptions } from "./scheduler.js";
+export {
+  RuntimeError,
+  SignerRuntime,
+  type RuntimeConnection,
+  type TelegramAccountIdentity,
+  type RuntimeActiveRun,
+  type RuntimePhase,
+  type RuntimeStatus,
+  type SignRunHandle,
+  type SignerRuntimeEvent,
+  type SignerRuntimeOptions,
+} from "./runtime.js";
 export { findButtonByText } from "./keyboard.js";
 export {
   signOnce,
@@ -41,6 +84,7 @@ export {
   type SignActionResult,
   type SignChatResult,
   type SignRunResult,
+  type SignRunEvent,
   type TelegramBridge,
 } from "./signer.js";
 export {
@@ -53,5 +97,19 @@ export {
   createTelegramBridge,
   createTelegramClient,
   loginAndListDialogs,
+  listDialogs,
+  listDialogPage,
+  resolveChat,
   withFloodRetry,
+  type DialogCursor,
+  type DialogFilter,
+  type DialogPage,
+  type DialogPageFilter,
+  type DialogSummary,
 } from "./client.js";
+export {
+  startTelegramClient,
+  type AuthCallbacks,
+  type AuthCodeDelivery,
+  type AuthPromptKind,
+} from "./auth.js";
