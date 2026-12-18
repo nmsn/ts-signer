@@ -16,7 +16,7 @@ CLI 已有登录与 profile、群组配置向导、定时及手动运行、发�
 | `core/store.ts` | 轮次、群结果、回复、旧检查点导入 | 可测试的升级、动作明细、分页与统计 |
 | `cli/cli.ts`、`cli/wizard.ts` | CLI 命令与配置交互 | 提取资源编排、批量输入与群组配置合并逻辑 |
 
-本次本机基线为 macOS arm64、Node `24.16.0`、Electron `45.6.1`、pnpm `9.15.0`。`pnpm build`、Electron TypeScript 检查和 `pnpm test` 通过。Electron 集成测试覆盖 electron-vite 开发态与打包 app 的 renderer→preload→main 调用、core/native sqlite 加载、SQLite 历史/检查点重开、MTCute session 初始化，以及 v1 config 和旧 `state.json` 导入。清理与 schema v2 迁移留在 Phase 1。
+本机基线为 macOS arm64、Node `24.16.0`、Electron `45.6.1`、pnpm `9.15.0`。当前完整 workspace 回归共 94 项。Phase 1 的 core 测试覆盖 profile 跨进程锁、v1 config/history 升级、清理、分页与统计、action 记录、取消恢复、runtime 调度、认证回调、对话搜索/分页和档案合并。Phase 2 已开始接通 workspace/profile 启动读取与切换。
 
 | 首版功能 | 交付范围 |
 |---|---|
@@ -156,7 +156,7 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 ### 3.5 历史查询与折线图
 
 - 保留 CLI 的 `listRuns(limit)` 兼容入口。Electron 使用分页摘要和按 ID 拉取详情的接口。分页按 `(started_at DESC, id DESC)` 使用游标，日期、群组、执行状态和触发方式在 SQLite 中过滤。摘要请求只返回必要列，展开时再加载动作与回复。
-- 按 profile 的有效时区生成每日桶，日期筛选为本地日期起点到结束日次日零点的半开区间。正常结束的轮次按轮次开始日期计入 `成功 / 部分失败 / 失败`，一次手动或定时执行各计一轮。跳过、取消和异常中断单独展示。
+- 按 profile 的有效时区生成每日桶，日期筛选为本地日期起点到结束日次日零点的半开区间。正常结束的轮次按轮次开始日期计入 `成功 / 部分失败 / 失败`，一次手动或定时执行各计一轮。跳过、取消和异常中断单独展示。定时检查命中已签到或撞上活动轮次时只产生 `run-skipped` 诊断并继续等待下一个 cron 点，不写入历史轮次；取消与异常中断通过 `termination_reason` 持久化。
 - 选定群组后按 `sign_run_chats` 统计 `动作成功 / 动作失败`，日期仍取对应轮次开始时间。无记录日期标注「无运行记录」，分母为零时成功率为空。图表与历史共同使用 core 的口径。
 - 对每个群分别展示**动作结果**与**签到确认**。目前回复观测只提供证据，`confirmation_status` 保持 `unverified`，首版文案为「动作成功 · 签到未确认」。`time_window` 消息标记为同群时间窗口观测。
 - 后续确认规则先用真实脱敏回复样本验证指定机器人和消息关联，再定义成功、拒绝与超时。规则命中的回复才提取积分，获得积分与账户余额分别表示。积分视图需要有对应数据后再开放。
@@ -219,14 +219,14 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 
 工作区已将 core 的直接依赖和根 `pnpm.overrides` 的 `@mtcute/node>better-sqlite3` 统一到 `13.2.0`。用 `12.11.1` 创建临时历史库和会话库，升级后通过 Node、Electron Node 模式和打包后的 macOS app 验证历史、检查点与会话可读。Phase 0 将本机 Electron 锁定为 `45.6.1`。该版本在本机已有可复用的安装缓存，`45.8.0` 下载 CDN 的 TLS 请求在当前环境失败。当前验证平台为 macOS arm64。[Electron 原生模块指南](https://www.electronjs.org/docs/latest/tutorial/using-native-node-modules)、[Electron 45.6.1 版本说明](https://releases.electronjs.org/release/v45.6.1)、[better-sqlite3 13.2.0](https://github.com/WiseLibs/better-sqlite3/releases/tag/v13.2.0)
 
-打包选用 electron-builder。main 正确解析 workspace core 和外部依赖。打包 smoke 已通过 main/preload 桥接调用 @ts-signer/core，core 导入同时加载 MTCute 与原生 SQLite 模块。原生库配置为 ASAR 外，并由 Phase 0 本机 app 启动测试覆盖。若要针对某运行时重编译，使用隔离的打包依赖目录，并对宿主 Node 的 CLI 重跑测试。
+打包选用 electron-builder。main 正确解析 workspace core 和外部依赖。打包 smoke 已通过 main/preload 桥接调用 @ts-signer/core，core 导入同时加载 MTCute 与原生 SQLite 模块。原生库配置为 ASAR 外，并由本机 app 启动测试覆盖。本地产物未签名，供开发验证使用。对外分发签名与公证留到 Phase 3。
 
 ## 5. 开工顺序与验收
 
 | 阶段 | 实施任务 | 通过条件 |
 |---|---|---|
 | Phase 0 技术验证 | 完成。建立 Electron main/preload/React shell，锁定 Electron/Vite 版本和原生依赖解析，加入 v1 config/state fixtures | pnpm build、Electron typecheck、51 项测试和 macOS package smoke 通过。electron-vite 开发态与本机 arm64 app 均能调用 main/preload，core 可读历史和初始化 MTCute session。macOS 产物未签名，只用于本机验证 |
-| Phase 1 共用 core | 接入 profile 锁和资源生命周期，提取非终端登录和运行，补充配置/历史升级、事件与查询 | CLI 行为通过回归。同 profile 双进程互斥，取消与崩溃保留已持久化结果，旧数据可读，清理操作按 §2.4.5 验证 |
+| Phase 1 共用 core | 已完成。接入 profile 锁、runtime、认证回调、配置 v2、SQLite v2、action/history/stats 查询，并将 CLI run/run-once 改为 runtime 适配 | CLI build/test 通过。同 profile 双进程互斥，取消/中断保留已提交结果，v1 数据可读，清理操作按 §2.4.5 验证 |
 | Phase 2 桌面首版 | 完成登录、群组、调度、日志、历史和动作折线图，制作 macOS arm64 安装包 | 用临时 workdir 或专用档案走完整链路。大量群组可搜索、筛选、滚动。安装包重启后仍可打开历史，各页面的数值与查询结果一致 |
 | Phase 3 后续能力 | 单独确认回复规则、积分、按群重跑与后台分发体验 | 用代表性回复样本定义确认口径，为分发和后台功能分别建立可复现的验收步骤 |
 
@@ -236,4 +236,4 @@ Phase 1 和 Phase 2 至少覆盖以下场景。
 - **运行**覆盖手动和定时冲突、CLI 与 Electron 争用目录、睡眠唤醒、运行中修改配置、取消、进程异常退出和认证失效。使用假 Telegram bridge、可控时钟与临时 SQLite 库校验，检查只在整轮动作成功时推进检查点。
 - **桌面**覆盖成功登录与 2FA、错误或过期验证码、登录取消、从已有配置启动、切换账号、500 个模拟群组、重启后查询和拒绝来自过期窗口或不可信 frame 的写操作。正式打包前在专用 Telegram 测试档案验收一次完整登录和手动运行。
 
-Phase 0 壳与本机打包验证已接入仓库。下一阶段按 Phase 1 顺序接入 profile 锁、运行时生命周期、登录回调和历史查询。CLI 继续作为共享数据和签到行为的回归入口。
+Phase 0 桌面壳与 Phase 1 core 共用层已完成。Phase 2 第一条切片已通过测试：main 持久化 workdir/profile 设置，preload 按 `settings:get`、`accounts:list`、`accounts:select` 暴露白名单方法并返回带稳定 `code` 的错误，renderer 展示档案选择器和当前数据目录。评审修复已覆盖：`close()` 与在途连接竞争导致的资源泄漏、调度冲突与认证失败处理、`runOnce` 的 `runId` 句柄、动作结果未知状态、SDK 调用前的目标校验、IPC 通道与错误码，以及 CLI 回归测试。接下来接入档案创建与登录、配置/群组编辑、调度控制、实时日志、历史和图表。CLI 继续作为共享数据和签到行为的回归入口。
