@@ -15,7 +15,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "pnpm build && vitest run --passWithNoTests"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
