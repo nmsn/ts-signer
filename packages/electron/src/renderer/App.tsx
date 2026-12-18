@@ -235,6 +235,29 @@ export function App() {
     }
   }
 
+  function updateChat(index: number, update: Partial<SignerConfig["chats"][number]>) {
+    if (!config) return;
+    const chats = config.chats.map((chat, currentIndex) => currentIndex === index ? { ...chat, ...update } : chat);
+    setConfig({ ...config, chats });
+  }
+
+  async function selectWorkdir() {
+    try {
+      const snapshot = await window.tsSigner.selectWorkdir();
+      setSettings({ baseWorkdir: snapshot.baseWorkdir, activeProfile: snapshot.activeProfile, activeWorkdir: snapshot.activeWorkdir });
+      setProfiles(snapshot.profiles);
+      await reloadConfig();
+      setHistoryPage(undefined);
+      setHistoryDetails({});
+      setHistoryCursor(null);
+      setDialogs([]);
+      setDialogsLoaded(false);
+      setRuntimeSnapshot(await window.tsSigner.getRuntimeStatus());
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
   async function loadHistory(cursor?: HistoryPageResult["nextCursor"]) {
     try {
       const page = await window.tsSigner.listHistory({ limit: 50, ...(cursor ? { cursor } : {}) });
@@ -341,6 +364,8 @@ export function App() {
         {config && <div className="config-fields">
           <label>签到时间 / Cron<input aria-label="签到时间" value={config.sign_at} onChange={(event) => setConfig({ ...config, sign_at: event.target.value })} /></label>
           <label>时区<input aria-label="时区" value={config.timezone ?? ""} placeholder="系统时区" onChange={(event) => setConfig({ ...config, timezone: event.target.value || undefined })} /></label>
+          <label>群间隔（秒）<input type="number" min="0" value={config.sign_interval} onChange={(event) => setConfig({ ...config, sign_interval: Number(event.target.value) })} /></label>
+          <label>随机延迟（秒）<input type="number" min="0" value={config.random_seconds} onChange={(event) => setConfig({ ...config, random_seconds: Number(event.target.value) })} /></label>
         </div>}
         <form className="dialog-search" onSubmit={(event) => { event.preventDefault(); void loadDialogs(dialogSearch); }}>
           <input aria-label="搜索群组" value={dialogSearch} onChange={(event) => setDialogSearch(event.target.value)} placeholder="按名称、ID 或用户名搜索 Telegram 对话" />
@@ -356,6 +381,12 @@ export function App() {
           {dialogsLoaded && dialogs.length === 0 && <p className="empty-state">没有匹配的对话。</p>}
         </div>
         {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
+        {config && config.chats.length > 0 && <div className="configured-chats"><h3>已配置群组</h3>{config.chats.map((chat, index) => <article className="configured-chat" key={`${chat.chat_id}-${index}`}>
+          <div className="configured-chat-heading"><strong>{chat.name ?? chat.chat_id}</strong><label><input type="checkbox" checked={chat.enabled !== false} onChange={(event) => updateChat(index, { enabled: event.target.checked })} />启用</label><button type="button" onClick={() => setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) })}>移除</button></div>
+          <div className="config-fields"><label>动作间隔（秒）<input type="number" min="0" value={chat.action_interval} onChange={(event) => updateChat(index, { action_interval: Number(event.target.value) })} /></label><label>清理延迟（秒）<input type="number" min="0" value={chat.delete_after ?? ""} onChange={(event) => updateChat(index, { delete_after: event.target.value ? Number(event.target.value) : null })} /></label></div>
+          {chat.actions.map((action, actionIndex) => <div className="action-edit" key={actionIndex}><select aria-label="动作类型" value={action.type} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { type: event.target.value as "send_text" | "click_keyboard_by_text", text: item.text } : item) })}><option value="send_text">发送文本</option><option value="click_keyboard_by_text">点击按钮</option></select><input aria-label="动作内容" value={action.text} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { ...item, text: event.target.value } : item) })} /><button type="button" onClick={() => updateChat(index, { actions: chat.actions.filter((_item, position) => position !== actionIndex) })} disabled={chat.actions.length < 2}>删除动作</button></div>)}
+          <button type="button" onClick={() => updateChat(index, { actions: [...chat.actions, { type: "send_text", text: "签到" }] })}>添加动作</button>
+        </article>)}</div>}
       </section>
       <section className="runtime-panel" aria-label="运行仪表盘">
         <div className="section-heading"><div><span className="eyebrow">RUNTIME</span><h2>调度与运行</h2></div><span className={`runtime-phase phase-${runtimeSnapshot?.status.phase ?? "idle"}`}>{runtimeSnapshot?.status.phase ?? "idle"}</span></div>
@@ -382,6 +413,7 @@ export function App() {
         <div className="stats-heading"><div><span className="eyebrow">DAILY ACTIONS</span><h2>动作统计</h2></div><div className="stats-filters"><button type="button" onClick={() => { setStatsDays(7); void loadStats(7); }}>近 7 天</button><button type="button" onClick={() => { setStatsDays(30); void loadStats(30); }}>近 30 天</button><select aria-label="统计群组" value={statsChatId} onChange={(event) => { setStatsChatId(event.target.value); void loadStats(statsDays, event.target.value); }}><option value="">所有群组</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></div></div>
         <ActionChart stats={stats} />
       </section>
+      <section className="settings-panel" aria-label="应用设置"><div className="section-heading"><div><span className="eyebrow">SETTINGS</span><h2>数据目录</h2></div><button type="button" onClick={() => void selectWorkdir()}>更改工作目录</button></div><code>{settings?.baseWorkdir ?? "加载中…"}</code><p>当前档案：{settings?.activeProfile ?? ""} · 历史清理和检查点重置可在历史区域分别操作。</p></section>
     </main>
   );
 }

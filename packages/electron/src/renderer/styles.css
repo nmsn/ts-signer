@@ -215,3 +215,13 @@ h1 {
 .chart-legend { justify-content: center; gap: 24px; margin-bottom: 6px; }
 .success-line { color: #62d99b; }
 .failure-line { color: #f07878; }
+.configured-chats { margin-top: 20px; }
+.configured-chats h3 { color: #cbd0d9; font-size: 14px; }
+.configured-chat { margin: 10px 0; padding: 12px; border: 1px solid #252932; border-radius: 8px; }
+.configured-chat-heading, .action-edit { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.configured-chat-heading strong { flex: 1; color: #e5e7eb; }
+.configured-chat-heading label { color: #a0a6b1; font-size: 12px; }
+.action-edit input { flex: 1; min-width: 120px; padding: 8px; border: 1px solid #30343d; border-radius: 6px; color: #e9ebef; background: #0b0d10; }
+.action-edit select { padding: 8px; border: 1px solid #30343d; border-radius: 6px; color: #e9ebef; background: #0b0d10; }
+.settings-panel { width: min(920px, calc(100% - 48px)); margin: 0 auto 48px; padding: 24px; border: 1px solid #262a31; border-radius: 12px; background: #101216; color: #9299a5; }
+.settings-panel code { color: #cbd0d9; overflow-wrap: anywhere; }

@@ -152,4 +152,17 @@ describe("WorkspaceService", () => {
     });
     expect(checkpointAfterReset.last_signed_at).toBeNull();
   });
+
+  it("changes the workspace directory and returns to its default profile", () => {
+    const userDataPath = tempDirectory();
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: tempDirectory() });
+    workspace.createProfile("personal");
+    const nextWorkdir = tempDirectory();
+
+    const snapshot = workspace.selectWorkdir(nextWorkdir);
+
+    expect(snapshot.baseWorkdir).toBe(nextWorkdir);
+    expect(snapshot.activeProfile).toBe("default");
+    expect(new WorkspaceService({ userDataPath }).getSettings().baseWorkdir).toBe(nextWorkdir);
+  });
 });

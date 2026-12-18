@@ -217,6 +217,13 @@ export class WorkspaceService {
     return this.getSnapshot();
   }
 
+  selectWorkdir(workdir: string): WorkspaceSnapshot {
+    if (!workdir.trim()) throw new WorkspaceError("INVALID_WORKDIR", "Workdir path is required.");
+    this.settings = { baseWorkdir: path.resolve(workdir), activeProfile: "default" };
+    this.persistSettings();
+    return this.getSnapshot();
+  }
+
   private readSettings(defaultWorkdir?: string): Required<WorkspaceSettings> {
     let saved: WorkspaceSettings = {};
     if (fs.existsSync(this.settingsPath)) {

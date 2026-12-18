@@ -39,6 +39,7 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 const tsSignerApi = {
   getAppInfo: (): Promise<AppInfo> => invoke("app:get-info"),
   getSettings: (): Promise<DesktopSettings> => invoke("settings:get"),
+  selectWorkdir: (): Promise<WorkspaceSnapshot> => invoke("settings:select-workdir"),
   listProfiles: (): Promise<AccountProfile[]> => invoke("accounts:list"),
   createProfile: (name: string): Promise<WorkspaceSnapshot> =>
     invoke("accounts:create", name),

@@ -24,6 +24,7 @@ declare global {
     tsSigner: {
       getAppInfo(): Promise<AppInfo>;
       getSettings(): Promise<DesktopSettings>;
+      selectWorkdir(): Promise<WorkspaceSnapshot>;
       listProfiles(): Promise<AccountProfile[]>;
       createProfile(name: string): Promise<WorkspaceSnapshot>;
       selectProfile(name: string): Promise<WorkspaceSnapshot>;

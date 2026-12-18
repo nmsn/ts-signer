@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   net,
   protocol,
@@ -63,6 +64,16 @@ function registerIpcHandlers(): void {
   }));
 
   handleIpc("settings:get", () => workspace.getSettings());
+
+  handleIpc("settings:select-workdir", async () => {
+    const options = { properties: ["openDirectory", "createDirectory"] as Array<"openDirectory" | "createDirectory"> };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths[0]) return workspace.getSnapshot();
+    await Promise.all([authSessions.cancelAll(), runtimeHost.reset()]);
+    return workspace.selectWorkdir(result.filePaths[0]);
+  });
 
   handleIpc("accounts:list", () => workspace.listProfiles());
 
