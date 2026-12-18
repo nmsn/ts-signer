@@ -1,0 +1,49 @@
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_d4e608497d32f9 82-99,113
+  s_9bbb24ba12df79::t_f7b6767a602dd0 4,100-112
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_52aeec628f06c5 21
+  s_9bbb24ba12df79::t_984f147e8802ae 20
+  s_9bbb24ba12df79::t_16498d230df3d7 11-14,49-51
+  s_9bbb24ba12df79::t_fa2ff3f3f9142a 22-25,27
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_184538074aceaa 159-189
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_c22bb769f71f25 16-19,44,46-50,53,118-121,210-220
+  s_9bbb24ba12df79::t_df4e12436720c8 3,11-15,83-117,207-209
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_d7d19ed170760d 104-119,121-123,560,562-571,573-574,578-589
+  s_9bbb24ba12df79::t_2088ecc75c3953 572
+  s_9bbb24ba12df79::t_4bdb8ed48b6f7f 120,561,575-577,590
+  s_9bbb24ba12df79::t_4d2f16bb6d182d 591-593
+  s_9bbb24ba12df79::t_8dff02c1fbbca5 594
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_75b83363b81d33 67-87
+  s_9bbb24ba12df79::t_e76f0e9a6f46eb 15,237-251
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_6176e580e48eff 5-6
+  s_9bbb24ba12df79::t_32a4e7f4546724 19-25,62,66-75,85-88,140-183
+  s_9bbb24ba12df79::t_3dbe6212f67c3d 106-109,254-276
+  s_9bbb24ba12df79::t_86bf25671c668a 184
+  s_9bbb24ba12df79::t_f42dd49d895e53 277
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_16498d230df3d7 9-12,27-29
+packages/electron/src/shared/workspace.ts
+  s_9bbb24ba12df79::t_75b83363b81d33 1,31-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4b8587d0fdcb5b4bd4c7721cebe482f8a121a0a7",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
