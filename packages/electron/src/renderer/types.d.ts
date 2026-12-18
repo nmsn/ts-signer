@@ -11,6 +11,7 @@ declare global {
       getAppInfo(): Promise<AppInfo>;
       getSettings(): Promise<DesktopSettings>;
       listProfiles(): Promise<AccountProfile[]>;
+      createProfile(name: string): Promise<WorkspaceSnapshot>;
       selectProfile(name: string): Promise<WorkspaceSnapshot>;
     };
   }

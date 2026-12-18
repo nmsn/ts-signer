@@ -64,4 +64,19 @@ describe("WorkspaceService", () => {
       expect.objectContaining({ code: "INVALID_PROFILE_NAME" }),
     );
   });
+
+  it("creates a profile and makes it active", () => {
+    const userDataPath = tempDirectory();
+    const baseWorkdir = path.join(tempDirectory(), "signer-data");
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: baseWorkdir });
+
+    const snapshot = workspace.createProfile("Personal");
+
+    expect(snapshot.activeProfile).toBe("personal");
+    expect(snapshot.profiles.map((profile) => profile.name)).toContain("personal");
+    expect(fs.existsSync(path.join(baseWorkdir, "accounts", "personal", "session"))).toBe(true);
+    expect(() => workspace.createProfile("personal")).toThrowError(
+      expect.objectContaining({ code: "PROFILE_ALREADY_EXISTS" }),
+    );
+  });
 });

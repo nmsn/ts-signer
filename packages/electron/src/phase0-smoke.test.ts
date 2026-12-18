@@ -57,6 +57,29 @@ describe("Electron Phase 0", () => {
     expect(browserWindowResult.workspace?.profiles.map((profile) => profile.name)).toContain("default");
   }, 30_000);
 
+  it("creates and selects a profile through the renderer preload bridge", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-profile-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-profile-data-");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, [
+      "--no-sandbox",
+      "--disable-gpu",
+      "--remote-allow-origins=*",
+      `--remote-debugging-port=${remoteDebuggingPort}`,
+      `--user-data-dir=${userDataPath}`,
+      packageRoot,
+    ], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    const result = await callProfileCreation(target.webSocketDebuggerUrl, "personal");
+    expect(result.activeProfile).toBe("personal");
+    expect(result.profiles.map((profile) => profile.name)).toContain("personal");
+  }, 30_000);
+
   it("starts the electron-vite development server with a live preload bridge", async () => {
     const appInfo = await launchDevelopmentSmoke();
 
@@ -410,6 +433,44 @@ async function callRendererBridge(
         profiles: Array<{ name: string; isDefault: boolean }>;
       },
     };
+  } finally {
+    socket.close();
+  }
+}
+
+async function callProfileCreation(
+  webSocketUrl: string,
+  name: string,
+): Promise<{ activeProfile: string; profiles: Array<{ name: string }> }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const response = await new Promise<{ result?: { result?: { value?: unknown; description?: string }; exceptionDetails?: { text?: string } } }>((resolve, reject) => {
+      const id = 1;
+      const timeout = setTimeout(() => reject(new Error("Profile creation timed out")), 5_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const message = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown } }; error?: { message: string } };
+        if (message.id !== id) return;
+        clearTimeout(timeout);
+        socket.removeEventListener("message", onMessage);
+        if (message.error) reject(new Error(message.error.message));
+        else resolve(message);
+      });
+      socket.send(JSON.stringify({
+        id,
+        method: "Runtime.evaluate",
+        params: {
+          expression: `window.tsSigner.createProfile(${JSON.stringify(name)})`,
+          awaitPromise: true,
+          returnByValue: true,
+        },
+      }));
+    });
+    if (response.result?.exceptionDetails) throw new Error(response.result.exceptionDetails.text);
+    return response.result?.result?.value as { activeProfile: string; profiles: Array<{ name: string }> };
   } finally {
     socket.close();
   }

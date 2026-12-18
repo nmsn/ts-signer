@@ -21,6 +21,8 @@ const tsSignerApi = {
   getAppInfo: (): Promise<AppInfo> => invoke("app:get-info"),
   getSettings: (): Promise<DesktopSettings> => invoke("settings:get"),
   listProfiles: (): Promise<AccountProfile[]> => invoke("accounts:list"),
+  createProfile: (name: string): Promise<WorkspaceSnapshot> =>
+    invoke("accounts:create", name),
   selectProfile: (name: string): Promise<WorkspaceSnapshot> =>
     invoke("accounts:select", name),
 };

@@ -61,6 +61,13 @@ function registerIpcHandlers(): void {
 
   handleIpc("accounts:list", () => workspace.listProfiles());
 
+  handleIpc("accounts:create", (name: unknown) => {
+    if (typeof name !== "string") {
+      throw new IpcError("INVALID_ARGUMENT", "Profile name must be a string.");
+    }
+    return workspace.createProfile(name);
+  });
+
   handleIpc("accounts:select", (name: unknown) => {
     if (typeof name !== "string") {
       throw new IpcError("INVALID_ARGUMENT", "Profile name must be a string.");

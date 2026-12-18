@@ -8,6 +8,7 @@ export function App() {
   const [settings, setSettings] = useState<DesktopSettings>();
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
   const [error, setError] = useState<string>();
+  const [newProfileName, setNewProfileName] = useState("");
 
   useEffect(() => {
     window.tsSigner
@@ -40,6 +41,22 @@ export function App() {
     }
   }
 
+  async function createProfile() {
+    try {
+      const snapshot = await window.tsSigner.createProfile(newProfileName);
+      setSettings({
+        baseWorkdir: snapshot.baseWorkdir,
+        activeProfile: snapshot.activeProfile,
+        activeWorkdir: snapshot.activeWorkdir,
+      });
+      setProfiles(snapshot.profiles);
+      setNewProfileName("");
+      setError(undefined);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -67,6 +84,10 @@ export function App() {
         <span className="eyebrow">DESKTOP</span>
         <h1>签到管理，从这里开始。</h1>
         <p>选择档案后，群组、运行计划与历史记录都在对应工作目录中管理。</p>
+        <form className="profile-create" onSubmit={(event) => { event.preventDefault(); void createProfile(); }}>
+          <input aria-label="新档案名称" value={newProfileName} onChange={(event) => setNewProfileName(event.target.value)} placeholder="新建档案名称" />
+          <button type="submit" disabled={!newProfileName.trim()}>创建档案</button>
+        </form>
         {settings && (
           <div className="workspace-path" title={settings.activeWorkdir}>
             <span>工作目录</span>

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   listAccountProfiles,
+  createAccountProfile,
   normalizeAccountName,
   resolveAccountWorkdir,
   resolveWorkdir,
@@ -61,6 +62,22 @@ export class WorkspaceService {
 
   listProfiles(): AccountProfile[] {
     return this.getSnapshot().profiles;
+  }
+
+  createProfile(name: string): WorkspaceSnapshot {
+    try {
+      createAccountProfile(this.settings.baseWorkdir, name);
+      const normalized = normalizeAccountName(name);
+      this.settings = { ...this.settings, activeProfile: normalized };
+      this.persistSettings();
+      return this.getSnapshot();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new WorkspaceError(
+        message.includes("already exists") ? "PROFILE_ALREADY_EXISTS" : "INVALID_PROFILE_NAME",
+        message,
+      );
+    }
   }
 
   selectProfile(name: string): WorkspaceSnapshot {
