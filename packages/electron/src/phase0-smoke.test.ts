@@ -75,9 +75,30 @@ describe("Electron Phase 0", () => {
     });
     runningChildren.push(child);
     const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
     const result = await callProfileCreation(target.webSocketDebuggerUrl, "personal");
     expect(result.activeProfile).toBe("personal");
     expect(result.profiles.map((profile) => profile.name)).toContain("personal");
+  }, 30_000);
+
+  it("completes login, code retry, and 2FA through the renderer preload bridge", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-auth-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-auth-data-");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_AUTH: "1" },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const events = await callAuthFlow(target.webSocketDebuggerUrl);
+    expect(events).toBeDefined();
+    expect(events.map((event) => event.type)).toEqual([
+      "auth-prompt", "auth-code-sent", "auth-prompt", "auth-invalid", "auth-prompt", "auth-prompt", "auth-finished",
+    ]);
+    expect(events.at(-1)).toMatchObject({ type: "auth-finished", user: { id: 42, firstName: "Smoke User" } });
   }, 30_000);
 
   it("starts the electron-vite development server with a live preload bridge", async () => {
@@ -463,7 +484,7 @@ async function callProfileCreation(
         id,
         method: "Runtime.evaluate",
         params: {
-          expression: `window.tsSigner.createProfile(${JSON.stringify(name)})`,
+          expression: `new Promise((resolve, reject) => { const run = () => typeof window.tsSigner?.createProfile === 'function' ? window.tsSigner.createProfile(${JSON.stringify(name)}).then(resolve, reject) : setTimeout(run, 25); run(); })`,
           awaitPromise: true,
           returnByValue: true,
         },
@@ -471,6 +492,47 @@ async function callProfileCreation(
     });
     if (response.result?.exceptionDetails) throw new Error(response.result.exceptionDetails.text);
     return response.result?.result?.value as { activeProfile: string; profiles: Array<{ name: string }> };
+  } finally {
+    socket.close();
+  }
+}
+
+async function callAuthFlow(webSocketUrl: string): Promise<Array<{ type: string; user?: { id: string; firstName: string } }>> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Login flow timed out")), 10_000);
+      const expression = `new Promise((resolve, reject) => {
+        const boot = () => {
+        if (typeof window.tsSigner?.onAuthEvent !== 'function') { setTimeout(boot, 25); return; }
+        const events = [];
+        let codeCount = 0;
+        const unsubscribe = window.tsSigner.onAuthEvent(event => {
+          events.push(event);
+          if (event.type === 'auth-prompt') {
+            const value = event.kind === 'phone' ? '+15550000000' : event.kind === 'code' ? (++codeCount === 1 ? 'bad' : '12345') : 'password';
+            window.tsSigner.submitAuth({ authId: event.authId, requestId: event.requestId, value }).catch(reject);
+          } else if (event.type === 'auth-failed') reject(new Error(event.message));
+          else if (event.type === 'auth-finished') { unsubscribe(); resolve(events); }
+        });
+        window.tsSigner.startAuth({ apiId: 1, apiHash: '${"a".repeat(32)}' }).catch(reject);
+        };
+        boot();
+      })`;
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value as Array<{ type: string; user?: { id: string; firstName: string } }>);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    });
   } finally {
     socket.close();
   }

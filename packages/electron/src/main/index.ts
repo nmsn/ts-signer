@@ -6,11 +6,12 @@ import {
   protocol,
   type IpcMainInvokeEvent,
 } from "electron";
-import { CORE_VERSION, resolveWorkdir } from "@ts-signer/core";
+import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient } from "@ts-signer/core";
 import { resolve, relative, isAbsolute, sep, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WorkspaceService } from "./workspace.js";
 import { IpcError, type IpcResult } from "../shared/ipc.js";
+import { AuthSessionManager } from "./auth-session.js";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -27,6 +28,7 @@ app.setName("ts-signer");
 
 let mainWindow: BrowserWindow | undefined;
 let workspace: WorkspaceService;
+let authSessions: AuthSessionManager;
 const appUrl = "ts-signer://app/index.html";
 const smokeUserDataPath = process.env.TS_SIGNER_SMOKE_USER_DATA;
 if (process.env.TS_SIGNER_SMOKE_TEST === "1" && smokeUserDataPath) {
@@ -72,7 +74,30 @@ function registerIpcHandlers(): void {
     if (typeof name !== "string") {
       throw new IpcError("INVALID_ARGUMENT", "Profile name must be a string.");
     }
-    return workspace.selectProfile(name);
+    return authSessions.cancelAll().then(() => workspace.selectProfile(name));
+  });
+
+  handleIpc("auth:start", (input: unknown) => {
+    if (!input || typeof input !== "object") throw new IpcError("INVALID_ARGUMENT", "Telegram credentials are required.");
+    const credentials = input as { apiId?: unknown; apiHash?: unknown };
+    if (!Number.isInteger(credentials.apiId) || Number(credentials.apiId) < 1 || typeof credentials.apiHash !== "string" || !credentials.apiHash.trim()) {
+      throw new IpcError("INVALID_ARGUMENT", "Enter a valid API ID and API hash.");
+    }
+    return authSessions.start({ apiId: Number(credentials.apiId), apiHash: credentials.apiHash.trim() });
+  });
+
+  handleIpc("auth:submit", (input: unknown) => {
+    if (!input || typeof input !== "object") throw new IpcError("INVALID_ARGUMENT", "A login response is required.");
+    const value = input as { authId?: unknown; requestId?: unknown; value?: unknown };
+    if (typeof value.authId !== "string" || !Number.isInteger(value.requestId) || typeof value.value !== "string") {
+      throw new IpcError("INVALID_ARGUMENT", "The login response is invalid.");
+    }
+    authSessions.submit({ authId: value.authId, requestId: Number(value.requestId), value: value.value });
+  });
+
+  handleIpc("auth:cancel", (authId: unknown) => {
+    if (typeof authId !== "string") throw new IpcError("INVALID_ARGUMENT", "Login attempt ID is required.");
+    return authSessions.cancel(authId);
   });
 }
 
@@ -164,6 +189,10 @@ function createMainWindow(): BrowserWindow {
   window.webContents.on("did-fail-load", (_event, errorCode, description, targetUrl) => {
     console.error(`Failed to load renderer ${targetUrl} (${errorCode})`, description);
   });
+  window.on("closed", () => {
+    if (mainWindow === window) mainWindow = undefined;
+    void authSessions?.cancelAll();
+  });
 
   const allowedOrigin = developmentOrigin() ?? "ts-signer://app";
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -184,6 +213,26 @@ app.whenReady().then(async () => {
     userDataPath: app.getPath("userData"),
     defaultWorkdir: resolveWorkdir(process.env.TS_SIGNER_WORKDIR),
   });
+  authSessions = new AuthSessionManager(async (credentials, callbacks) => {
+    const workdir = workspace.getSettings().activeWorkdir;
+    saveCredentials(workdir, credentials);
+    if (process.env.TS_SIGNER_SMOKE_FAKE_AUTH === "1") {
+      await callbacks.prompt("phone");
+      callbacks.onCodeSent({ type: "app", timeout: 60, length: 5 });
+      await callbacks.prompt("code");
+      callbacks.onInvalidCode("code");
+      await callbacks.prompt("code");
+      await callbacks.prompt("password");
+      return { id: 42, firstName: "Smoke User" };
+    }
+    const client = createTelegramClient(workdir);
+    try {
+      return await startTelegramClient(client, callbacks);
+    } finally {
+      await client.destroy();
+    }
+  });
+  authSessions.subscribe((event) => mainWindow?.webContents.send("auth:event", event));
   registerIpcHandlers();
   mainWindow = createMainWindow();
 
@@ -195,6 +244,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
+  void authSessions?.cancelAll();
   if (process.platform !== "darwin") {
     app.quit();
   }

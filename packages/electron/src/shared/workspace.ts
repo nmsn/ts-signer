@@ -12,3 +12,19 @@ export type WorkspaceSnapshot = {
   activeWorkdir: string;
   profiles: AccountProfile[];
 };
+
+export type TelegramCredentialsInput = { apiId: number; apiHash: string };
+export type AuthPromptEvent = {
+  type: "auth-prompt";
+  authId: string;
+  requestId: number;
+  kind: "phone" | "code" | "password";
+};
+export type AuthEvent =
+  | AuthPromptEvent
+  | { type: "auth-code-sent"; authId: string; delivery: { type: string; timeout: number; length: number; beginning?: string } }
+  | { type: "auth-invalid"; authId: string; kind: "code" | "password" }
+  | { type: "auth-finished"; authId: string; user: { id: string | number; firstName?: string; username?: string } }
+  | { type: "auth-failed"; authId: string; message: string }
+  | { type: "auth-cancelled"; authId: string };
+export type AuthPromptInput = { authId: string; requestId: number; value: string };

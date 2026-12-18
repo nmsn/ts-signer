@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { DesktopSettings } from "../shared/workspace.js";
+import type { AuthEvent, AuthPromptEvent } from "../shared/workspace.js";
 
 export function App() {
   const [appInfo, setAppInfo] = useState<AppInfo>();
@@ -9,8 +10,33 @@ export function App() {
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
   const [error, setError] = useState<string>();
   const [newProfileName, setNewProfileName] = useState("");
+  const [apiId, setApiId] = useState("");
+  const [apiHash, setApiHash] = useState("");
+  const [authId, setAuthId] = useState<string>();
+  const [authPrompt, setAuthPrompt] = useState<AuthPromptEvent>();
+  const [authStatus, setAuthStatus] = useState<string>();
 
   useEffect(() => {
+    const unsubscribeAuth = window.tsSigner.onAuthEvent((event: AuthEvent) => {
+      if (event.type === "auth-prompt") {
+        setAuthPrompt(event);
+        setAuthStatus(undefined);
+      } else if (event.type === "auth-invalid") {
+        setAuthStatus(`输入无效，请重新输入${event.kind === "password" ? "两步验证密码" : "验证码"}。`);
+      } else if (event.type === "auth-finished") {
+        setAuthPrompt(undefined);
+        setAuthId(undefined);
+        setAuthStatus(`登录成功：${event.user.firstName ?? event.user.id}`);
+      } else if (event.type === "auth-failed") {
+        setAuthPrompt(undefined);
+        setAuthId(undefined);
+        setAuthStatus(event.message);
+      } else if (event.type === "auth-cancelled") {
+        setAuthPrompt(undefined);
+        setAuthId(undefined);
+        setAuthStatus("登录已取消。");
+      }
+    });
     window.tsSigner
       .getAppInfo()
       .then(setAppInfo)
@@ -25,6 +51,7 @@ export function App() {
       .catch((loadError: unknown) => {
         setError(loadError instanceof Error ? loadError.message : String(loadError));
       });
+    return unsubscribeAuth;
   }, []);
 
   async function changeProfile(name: string) {
@@ -36,6 +63,9 @@ export function App() {
         activeWorkdir: snapshot.activeWorkdir,
       });
       setProfiles(snapshot.profiles);
+      if (authId) void window.tsSigner.cancelAuth(authId);
+      setAuthId(undefined);
+      setAuthPrompt(undefined);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     }
@@ -54,6 +84,29 @@ export function App() {
       setError(undefined);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  async function startAuth() {
+    try {
+      const started = await window.tsSigner.startAuth({ apiId: Number(apiId), apiHash });
+      setAuthId(started.authId);
+      setAuthStatus("正在连接 Telegram…");
+    } catch (loadError) {
+      setAuthStatus(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  async function submitAuth(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!authPrompt) return;
+    const form = new FormData(event.currentTarget);
+    try {
+      await window.tsSigner.submitAuth({ authId: authPrompt.authId, requestId: authPrompt.requestId, value: String(form.get("auth-response") ?? "") });
+      event.currentTarget.reset();
+      setAuthPrompt(undefined);
+    } catch (submitError) {
+      setAuthStatus(submitError instanceof Error ? submitError.message : String(submitError));
     }
   }
 
@@ -88,6 +141,24 @@ export function App() {
           <input aria-label="新档案名称" value={newProfileName} onChange={(event) => setNewProfileName(event.target.value)} placeholder="新建档案名称" />
           <button type="submit" disabled={!newProfileName.trim()}>创建档案</button>
         </form>
+        <section className="auth-panel" aria-label="Telegram 登录">
+          <h2>Telegram 登录</h2>
+          <form onSubmit={(event) => { event.preventDefault(); void startAuth(); }}>
+            <input aria-label="API ID" inputMode="numeric" value={apiId} onChange={(event) => setApiId(event.target.value)} placeholder="API ID" />
+            <input aria-label="API Hash" type="password" value={apiHash} onChange={(event) => setApiHash(event.target.value)} placeholder="API Hash" />
+            <button type="submit" disabled={!apiId || !apiHash || Boolean(authId)}>开始登录</button>
+          </form>
+          {authPrompt && (
+            <form onSubmit={(event) => void submitAuth(event)}>
+              <label>{authPrompt.kind === "phone" ? "手机号" : authPrompt.kind === "code" ? "验证码" : "两步验证密码"}
+                <input name="auth-response" autoComplete={authPrompt.kind === "password" ? "current-password" : "one-time-code"} type={authPrompt.kind === "password" ? "password" : "text"} required autoFocus />
+              </label>
+              <button type="submit">提交</button>
+              <button type="button" onClick={() => authId && void window.tsSigner.cancelAuth(authId)}>取消登录</button>
+            </form>
+          )}
+          {authStatus && <p role="status">{authStatus}</p>}
+        </section>
         {settings && (
           <div className="workspace-path" title={settings.activeWorkdir}>
             <span>工作目录</span>
