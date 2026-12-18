@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { parseSignAt, signerConfigSchema } from "./config.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { loadConfig, parseSignAt, saveConfig, signerConfigSchema } from "./config.js";
+
+const workdirs: string[] = [];
+
+afterEach(() => {
+  for (const workdir of workdirs.splice(0)) {
+    fs.rmSync(workdir, { recursive: true, force: true });
+  }
+});
 
 describe("parseSignAt", () => {
   it("converts HH:mm:ss to cron", () => {
@@ -37,6 +48,29 @@ describe("signerConfigSchema", () => {
       signerConfigSchema.parse({
         version: 1,
         sign_at: "0 6 * * *",
+        chats: [],
+      }),
+    ).toThrow();
+  });
+
+  it("allows an empty v2 config and validates its IANA timezone", () => {
+    expect(
+      signerConfigSchema.parse({
+        version: 2,
+        sign_at: "0 8 * * *",
+        timezone: "Asia/Shanghai",
+        chats: [],
+      }),
+    ).toMatchObject({
+      version: 2,
+      timezone: "Asia/Shanghai",
+      chats: [],
+    });
+    expect(() =>
+      signerConfigSchema.parse({
+        version: 2,
+        sign_at: "0 8 * * *",
+        timezone: "Mars/Olympus",
         chats: [],
       }),
     ).toThrow();
@@ -88,5 +122,39 @@ describe("signerConfigSchema", () => {
         ],
       }),
     ).toThrow();
+  });
+});
+
+describe("version one configuration migration", () => {
+  it("loads legacy config without rewriting and backs it up before saving version two", () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-config-v1-"));
+    workdirs.push(workdir);
+    const configPath = path.join(workdir, "config.json");
+    const backupPath = path.join(workdir, "config.json.v1.bak");
+    const legacyConfig = {
+      version: 1,
+      sign_at: "0 8 * * *",
+      random_seconds: 10,
+      sign_interval: 1,
+      chats: [
+        {
+          chat_id: -1001234567890,
+          actions: [{ type: "send_text", text: "签到" }],
+        },
+      ],
+    };
+    const originalContents = `${JSON.stringify(legacyConfig, null, 2)}\n`;
+    fs.writeFileSync(configPath, originalContents, "utf8");
+
+    const config = loadConfig(workdir);
+
+    expect(config.version).toBe(2);
+    expect(config.chats[0].enabled).toBe(true);
+    expect(fs.readFileSync(configPath, "utf8")).toBe(originalContents);
+
+    saveConfig(workdir, config);
+
+    expect(JSON.parse(fs.readFileSync(configPath, "utf8")).version).toBe(2);
+    expect(fs.readFileSync(backupPath, "utf8")).toBe(originalContents);
   });
 });
