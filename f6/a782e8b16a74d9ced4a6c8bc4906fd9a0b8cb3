@@ -1,0 +1,23 @@
+packages/core/src/runtime.test.ts
+  s_9bbb24ba12df79::t_9359b9fff5a662 1-782
+packages/core/src/runtime.ts
+  s_9bbb24ba12df79::t_9359b9fff5a662 1-709
+packages/core/src/index.ts
+  s_9bbb24ba12df79::t_9359b9fff5a662 10-21,31-39,43-44,47-49,53-57,64-75,87,100-102,104-108,110-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f6a782e8b16a74d9ced4a6c8bc4906fd9a0b8cb3",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
