@@ -1,0 +1,47 @@
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_40902bcf40fdf9 91-107,195-209
+  s_9bbb24ba12df79::t_0fa08d5bacc0ae 210-211
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_4851efbf72eddc 377
+  s_9bbb24ba12df79::t_d93445c2eac470 238-266
+  s_9bbb24ba12df79::t_cf941afad13a7c 371-376,378-384,388-393
+  s_9bbb24ba12df79::t_63a60eb2cc2d06 5,28-33,83,134-137,159-162
+  s_9bbb24ba12df79::t_2dd8b9b8d3d8d4 112
+  s_9bbb24ba12df79::t_42346bb7f87870 394
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_34894a004ca359 15-19,43-47
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_1c51859065fe1c 20-29,132-180
+  s_9bbb24ba12df79::t_7d2c4f90b2eed2 181
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_612dd170fedd68 6,115-153
+  s_9bbb24ba12df79::t_0e84983a19a758 154
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_34894a004ca359 17-21,69-73
+packages/electron/src/shared/workspace.ts
+  s_9bbb24ba12df79::t_5a2e92f7c6584a 1,37-41
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_c158a383641e3d 200-217
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_19b5e8e7b5f391 12,148-183,689-718
+  s_9bbb24ba12df79::t_8d00f1a9580dae 719-721
+  s_9bbb24ba12df79::t_96271ab49a8699 722
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_1b42225c19bc81 241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5cc7da84893914b86e2f23f26f5c58b9de8989e",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
