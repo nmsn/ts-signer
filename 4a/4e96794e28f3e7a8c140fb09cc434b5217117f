@@ -1,0 +1,23 @@
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_b5b41225b391fe 241
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_719b38418b2bd5 403
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_b0512f82b1b19c 180-183,694,702-712,720,733
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4a4e96794e28f3e7a8c140fb09cc434b5217117f",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
