@@ -1,0 +1,49 @@
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_41553f3d22ec6d 93
+  s_9bbb24ba12df79::t_81649217cde459 94-96
+  s_9bbb24ba12df79::t_44f8fe4bf02b17 5,26-27,30-41,77-88,91-92,97-99,120-122,315-324
+  s_9bbb24ba12df79::t_26687799c22b5b 325
+packages/electron/src/main/runtime-host.ts
+  s_9bbb24ba12df79::t_3f3fcc2af8df34 2-16,18-71,73-104
+  s_9bbb24ba12df79::t_559288a2d90320 1,17,72
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_b89ffbee1cbf84 240-241
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_b9ca12d66f7502 124-146,618-647
+  s_9bbb24ba12df79::t_0fff7143d91089 648-650
+  s_9bbb24ba12df79::t_e6cbd1afb47d9f 651
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_532510b89a87a1 190-199
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_a2a067c896b995 15,286-288,300-324
+  s_9bbb24ba12df79::t_fae93f7826e475 9,34,77-88,112,289
+  s_9bbb24ba12df79::t_b651ca6bbaeb08 325
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_e36e9a981ed125 13-14,32-37
+packages/electron/src/main/runtime-host.test.ts
+  s_9bbb24ba12df79::t_4dfe97c2eedb59 1,3-6,8,10,12,15-53,56-57
+  s_9bbb24ba12df79::t_41553f3d22ec6d 54-55
+  s_9bbb24ba12df79::t_b5dcf1b0c9c3b0 9,11
+  s_9bbb24ba12df79::t_786a2033ebb40c 14
+  s_9bbb24ba12df79::t_83af102dddbd91 2,7,13
+packages/electron/src/shared/workspace.ts
+  s_9bbb24ba12df79::t_e36e9a981ed125 1,35-36
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_e36e9a981ed125 15-16,54-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ec9e1e4598d5845c25ac130b561205d97cff0619",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
