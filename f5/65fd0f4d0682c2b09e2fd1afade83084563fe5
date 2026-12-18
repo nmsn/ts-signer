@@ -1,0 +1,29 @@
+packages/core/src/config.test.ts
+  s_9bbb24ba12df79::t_7f888c7d049e50 1-13,127-158,160
+  s_9bbb24ba12df79::t_b80e4f3c71f5c6 56-75
+  s_9bbb24ba12df79::t_6d1a4a0ef99a20 76-78
+  s_9bbb24ba12df79::t_daeaa50bbe37d2 159
+packages/core/src/config-edit.test.ts
+  s_9bbb24ba12df79::t_61b05394868495 1-53
+packages/core/src/config.ts
+  s_9bbb24ba12df79::t_5a6a6662e2e583 53,59-63,65-67,71-105,119-149
+packages/core/src/config-edit.ts
+  s_9bbb24ba12df79::t_adc80fbc729469 1-25,27-81
+  s_9bbb24ba12df79::t_3009642059aebe 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f565fd0f4d0682c2b09e2fd1afade83084563fe5",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
