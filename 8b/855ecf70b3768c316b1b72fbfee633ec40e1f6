@@ -1,0 +1,21 @@
+packages/core/src/sleep.ts
+  s_9bbb24ba12df79::t_3009642059aebe 1-21
+packages/core/src/auth-errors.ts
+  s_9bbb24ba12df79::t_6734425b34364d 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8b855ecf70b3768c316b1b72fbfee633ec40e1f6",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
