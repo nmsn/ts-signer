@@ -1,0 +1,41 @@
+packages/electron/src/shared/ipc.ts
+  s_9bbb24ba12df79::t_4691a898f01606 1-13
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_4691a898f01606 1-134
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_4691a898f01606 9,12-13,29,53-66,68-70,72-88,92-110,176-179
+packages/electron/src/shared/app.ts
+  s_9bbb24ba12df79::t_4691a898f01606 1-6
+packages/electron/src/shared/workspace.ts
+  s_9bbb24ba12df79::t_4691a898f01606 1-14
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_4691a898f01606 56-57,294,296-301,391,395,398-411
+  s_9bbb24ba12df79::t_ae77bf02e50fa9 412
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_4691a898f01606 39-60,113-128
+  s_9bbb24ba12df79::t_b5b74f52b6f485 129
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_4691a898f01606 2-4,8-9,19-26,29-42,51-64,69-75
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_4691a898f01606 1-6,12-14
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_4691a898f01606 2-18,21-25
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_4691a898f01606 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "56c279b076a25cb0acbf5ff633999e5b8373e848",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
