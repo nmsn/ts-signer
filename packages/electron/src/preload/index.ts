@@ -12,6 +12,8 @@ import type {
   ConfigUpdateInput,
   DialogPageInput,
   DialogPageResult,
+  RuntimeSnapshot,
+  SequencedRuntimeEvent,
 } from "../shared/workspace.js";
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -49,6 +51,16 @@ const tsSignerApi = {
   getConfig: (): Promise<VersionedConfig> => invoke("config:get"),
   updateConfig: (input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }> => invoke("config:update", input),
   listDialogs: (filter: DialogPageInput): Promise<DialogPageResult> => invoke("dialogs:list", filter),
+  getRuntimeStatus: (): Promise<RuntimeSnapshot> => invoke("scheduler:get-status"),
+  startScheduler: (): Promise<RuntimeSnapshot> => invoke("scheduler:start"),
+  stopScheduler: (): Promise<RuntimeSnapshot> => invoke("scheduler:stop"),
+  startRun: (): Promise<{ runId: number | null }> => invoke("runs:start"),
+  cancelRun: (runId: number): Promise<{ cancelled: boolean }> => invoke("runs:cancel", runId),
+  onRuntimeEvent: (listener: (event: SequencedRuntimeEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: SequencedRuntimeEvent) => listener(value);
+    ipcRenderer.on("runtime:event", handler);
+    return () => ipcRenderer.removeListener("runtime:event", handler);
+  },
 };
 
 contextBridge.exposeInMainWorld("tsSigner", tsSignerApi);

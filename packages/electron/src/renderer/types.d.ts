@@ -10,6 +10,8 @@ import type {
   ConfigUpdateInput,
   DialogPageInput,
   DialogPageResult,
+  RuntimeSnapshot,
+  SequencedRuntimeEvent,
 } from "../shared/workspace.js";
 
 declare global {
@@ -27,6 +29,12 @@ declare global {
       getConfig(): Promise<VersionedConfig>;
       updateConfig(input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }>;
       listDialogs(filter: DialogPageInput): Promise<DialogPageResult>;
+      getRuntimeStatus(): Promise<RuntimeSnapshot>;
+      startScheduler(): Promise<RuntimeSnapshot>;
+      stopScheduler(): Promise<RuntimeSnapshot>;
+      startRun(): Promise<{ runId: number | null }>;
+      cancelRun(runId: number): Promise<{ cancelled: boolean }>;
+      onRuntimeEvent(listener: (event: SequencedRuntimeEvent) => void): () => void;
     };
   }
 }

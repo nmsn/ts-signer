@@ -6,12 +6,13 @@ import {
   protocol,
   type IpcMainInvokeEvent,
 } from "electron";
-import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient } from "@ts-signer/core";
+import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient, SignerRuntime } from "@ts-signer/core";
 import { resolve, relative, isAbsolute, sep, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WorkspaceService } from "./workspace.js";
 import { IpcError, type IpcResult } from "../shared/ipc.js";
 import { AuthSessionManager } from "./auth-session.js";
+import { RuntimeHost, type RuntimePort } from "./runtime-host.js";
 import type { DialogPageFilter } from "@ts-signer/core";
 
 protocol.registerSchemesAsPrivileged([
@@ -30,6 +31,7 @@ app.setName("ts-signer");
 let mainWindow: BrowserWindow | undefined;
 let workspace: WorkspaceService;
 let authSessions: AuthSessionManager;
+let runtimeHost: RuntimeHost;
 const appUrl = "ts-signer://app/index.html";
 const smokeUserDataPath = process.env.TS_SIGNER_SMOKE_USER_DATA;
 if (process.env.TS_SIGNER_SMOKE_TEST === "1" && smokeUserDataPath) {
@@ -72,7 +74,18 @@ function registerIpcHandlers(): void {
     if (!(value.expectedRevision === null || typeof value.expectedRevision === "string") || !value.config || typeof value.config !== "object") {
       throw new IpcError("INVALID_ARGUMENT", "Configuration update is invalid.");
     }
-    return workspace.updateConfig({ expectedRevision: value.expectedRevision, config: value.config });
+    const updated = workspace.updateConfig({ expectedRevision: value.expectedRevision, config: value.config });
+    runtimeHost.reloadConfig(updated.config);
+    return updated;
+  });
+
+  handleIpc("scheduler:get-status", () => runtimeHost.getSnapshot());
+  handleIpc("scheduler:start", () => runtimeHost.startScheduler());
+  handleIpc("scheduler:stop", () => runtimeHost.stopScheduler());
+  handleIpc("runs:start", () => runtimeHost.startRun());
+  handleIpc("runs:cancel", (runId: unknown) => {
+    if (!Number.isInteger(runId) || Number(runId) < 1) throw new IpcError("INVALID_ARGUMENT", "Run ID must be a positive integer.");
+    return { cancelled: runtimeHost.cancelRun(Number(runId)) };
   });
 
   handleIpc("dialogs:list", (input: unknown) => {
@@ -96,7 +109,7 @@ function registerIpcHandlers(): void {
     if (typeof name !== "string") {
       throw new IpcError("INVALID_ARGUMENT", "Profile name must be a string.");
     }
-    return authSessions.cancelAll().then(() => workspace.selectProfile(name));
+    return Promise.all([authSessions.cancelAll(), runtimeHost.reset()]).then(() => workspace.selectProfile(name));
   });
 
   handleIpc("auth:start", (input: unknown) => {
@@ -270,6 +283,10 @@ app.whenReady().then(async () => {
     }
   });
   authSessions.subscribe((event) => mainWindow?.webContents.send("auth:event", event));
+  runtimeHost = new RuntimeHost(() => process.env.TS_SIGNER_SMOKE_FAKE_RUNTIME === "1"
+    ? createSmokeRuntime()
+    : new SignerRuntime({ workdir: workspace.getSettings().activeWorkdir, config: workspace.getConfig().config }));
+  runtimeHost.subscribe((event) => mainWindow?.webContents.send("runtime:event", event));
   registerIpcHandlers();
   mainWindow = createMainWindow();
 
@@ -279,6 +296,32 @@ app.whenReady().then(async () => {
     }
   });
 });
+
+function createSmokeRuntime(): RuntimePort {
+  const listeners = new Set<(event: unknown) => void>();
+  let status = { phase: "idle", account: null, nextRunAt: null, activeRun: null, lastRun: null, errorCode: null } as import("@ts-signer/core").RuntimeStatus;
+  const publish = () => { for (const listener of listeners) listener({ type: "runtime-status", status }); };
+  return {
+    getStatus: () => status,
+    subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    startScheduler: async () => { status = { ...status, phase: "scheduled" }; publish(); },
+    stopScheduler: async () => { status = { ...status, phase: "idle" }; publish(); },
+    runOnce: async () => {
+      status = { ...status, phase: "running", activeRun: { runId: 42, trigger: "manual", currentChatId: "-100001", completedChats: 0, totalChats: 1, cancelRequested: false } };
+      publish();
+      for (const listener of listeners) listener({ type: "run-started", runId: 42, trigger: "manual", startedAt: new Date(), chatCount: 1 });
+      return { runId: 42, result: new Promise(() => {}) };
+    },
+    cancelRun: (runId) => {
+      if (status.activeRun?.runId !== runId) return false;
+      status = { ...status, phase: "idle", activeRun: null };
+      publish();
+      return true;
+    },
+    reloadConfig: () => {},
+    close: async () => { status = { ...status, phase: "idle", activeRun: null }; },
+  };
+}
 
 app.on("window-all-closed", () => {
   void authSessions?.cancelAll();

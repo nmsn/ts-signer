@@ -121,6 +121,29 @@ describe("Electron Phase 0", () => {
     expect(result.savedChatName).toBe("测试群组 001");
   }, 30_000);
 
+  it("controls scheduling and runs, then restores sequenced runtime events through preload", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-runtime-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-runtime-data-");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_RUNTIME: "1" },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callRuntimeControlFlow(target.webSocketDebuggerUrl);
+    expect(result.initialPhase).toBe("idle");
+    expect(result.startedPhase).toBe("scheduled");
+    expect(result.runId).toBe(42);
+    expect(result.wrongRunCancelled).toBe(false);
+    expect(result.runCancelled).toBe(true);
+    expect(result.latestEventSequence).toBeGreaterThan(0);
+    expect(result.recoveredEvents).toBeGreaterThan(0);
+    expect(result.recoveredTypes).toContain("run-started");
+  }, 30_000);
+
   it("starts the electron-vite development server with a live preload bridge", async () => {
     const appInfo = await launchDevelopmentSmoke();
 
@@ -588,6 +611,40 @@ async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount:
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[] }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async resolve => {
+      const initial = await window.tsSigner.getRuntimeStatus();
+      const started = await window.tsSigner.startScheduler();
+      await window.tsSigner.stopScheduler();
+      const run = await window.tsSigner.startRun();
+      const wrong = await window.tsSigner.cancelRun(run.runId + 1);
+      const cancelled = await window.tsSigner.cancelRun(run.runId);
+      const restored = await window.tsSigner.getRuntimeStatus();
+      resolve({ initialPhase: initial.status.phase, startedPhase: started.status.phase, runId: run.runId, wrongRunCancelled: wrong.cancelled, runCancelled: cancelled.cancelled, latestEventSequence: restored.latestEventSequence, recoveredEvents: restored.events.length, recoveredTypes: restored.events.map(item => item.event.type) });
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Runtime control flow timed out")), 10_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[] }>;
   } finally {
     socket.close();
   }

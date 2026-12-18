@@ -187,3 +187,13 @@ h1 {
 .auth-panel label { display: grid; gap: 6px; color: #a0a6b1; }
 .profile-create { display: flex; gap: 8px; }
 .profile-create input { flex: 1; }
+.runtime-panel { width: min(920px, calc(100% - 48px)); margin: 0 auto 48px; padding: 24px; border: 1px solid #262a31; border-radius: 12px; background: #101216; }
+.runtime-phase { padding: 5px 9px; border-radius: 20px; color: #aeb5c1; background: #222731; font-size: 12px; }
+.phase-scheduled { color: #a7edc3; background: #153323; }
+.phase-running { color: #a8c8ff; background: #1a2e4a; }
+.phase-error, .phase-paused { color: #ffb7b7; background: #442323; }
+.runtime-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.runtime-summary { color: #9299a5; font-size: 12px; }
+.runtime-log { max-height: 230px; overflow: auto; border: 1px solid #252932; border-radius: 8px; background: #0b0d10; }
+.runtime-log > div { display: flex; gap: 10px; padding: 7px 10px; border-bottom: 1px solid #20242b; color: #9299a5; font-size: 11px; }
+.runtime-log code { white-space: pre-wrap; overflow-wrap: anywhere; color: #cbd0d9; }

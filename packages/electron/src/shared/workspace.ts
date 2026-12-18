@@ -1,4 +1,4 @@
-import type { AccountProfile, DialogPage, DialogPageFilter, SignerConfig } from "@ts-signer/core";
+import type { AccountProfile, DialogPage, DialogPageFilter, RuntimeStatus, SignerConfig } from "@ts-signer/core";
 
 export type DesktopSettings = {
   baseWorkdir: string;
@@ -32,3 +32,5 @@ export type VersionedConfig = { config: SignerConfig; revision: string | null };
 export type ConfigUpdateInput = { expectedRevision: string | null; config: SignerConfig };
 export type DialogPageInput = DialogPageFilter;
 export type DialogPageResult = DialogPage;
+export type SequencedRuntimeEvent = { sequence: number; event: unknown };
+export type RuntimeSnapshot = { status: RuntimeStatus; latestEventSequence: number; events: SequencedRuntimeEvent[] };

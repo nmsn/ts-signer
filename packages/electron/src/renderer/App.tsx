@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { DesktopSettings } from "../shared/workspace.js";
-import type { AuthEvent, AuthPromptEvent, DialogPageResult } from "../shared/workspace.js";
+import type { AuthEvent, AuthPromptEvent, DialogPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
 import type { SignerConfig, DialogSummary } from "@ts-signer/core";
 
 export function App() {
@@ -23,8 +23,22 @@ export function App() {
   const [dialogSearch, setDialogSearch] = useState("");
   const [dialogsLoaded, setDialogsLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot>();
+  const [runtimeEvents, setRuntimeEvents] = useState<SequencedRuntimeEvent[]>([]);
 
   useEffect(() => {
+    let lastSequence = 0;
+    let pendingEvents: SequencedRuntimeEvent[] = [];
+    let snapshotLoaded = false;
+    const unsubscribeRuntime = window.tsSigner.onRuntimeEvent((event) => {
+      if (!snapshotLoaded) {
+        pendingEvents.push(event);
+        return;
+      }
+      if (event.sequence <= lastSequence) return;
+      lastSequence = event.sequence;
+      acceptRuntimeEvent(event);
+    });
     const unsubscribeAuth = window.tsSigner.onAuthEvent((event: AuthEvent) => {
       if (event.type === "auth-prompt") {
         setAuthPrompt(event);
@@ -60,8 +74,28 @@ export function App() {
         setError(loadError instanceof Error ? loadError.message : String(loadError));
       });
     void reloadConfig();
-    return unsubscribeAuth;
+    void window.tsSigner.getRuntimeStatus().then((snapshot) => {
+      setRuntimeSnapshot(snapshot);
+      setRuntimeEvents(snapshot.events);
+      lastSequence = snapshot.latestEventSequence;
+      snapshotLoaded = true;
+      for (const event of pendingEvents.filter((item) => item.sequence > lastSequence)) {
+        lastSequence = event.sequence;
+        acceptRuntimeEvent(event);
+      }
+      pendingEvents = [];
+    }).catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : String(loadError)));
+    return () => { unsubscribeAuth(); unsubscribeRuntime(); };
   }, []);
+
+  function acceptRuntimeEvent(event: SequencedRuntimeEvent) {
+    setRuntimeEvents((current) => [...current, event].slice(-500));
+    setRuntimeSnapshot((current) => current ? { ...current, latestEventSequence: event.sequence } : current);
+    const runtimeEvent = event.event as { status?: RuntimeSnapshot["status"] } | null;
+    if (runtimeEvent?.status) {
+      setRuntimeSnapshot((current) => current ? { ...current, status: runtimeEvent.status! } : current);
+    }
+  }
 
   async function reloadConfig() {
     try {
@@ -83,6 +117,9 @@ export function App() {
       });
       setProfiles(snapshot.profiles);
       await reloadConfig();
+      const runtime = await window.tsSigner.getRuntimeStatus();
+      setRuntimeSnapshot(runtime);
+      setRuntimeEvents(runtime.events);
       setDialogs([]);
       setDialogCursor(null);
       setDialogsLoaded(false);
@@ -274,6 +311,17 @@ export function App() {
           {dialogsLoaded && dialogs.length === 0 && <p className="empty-state">没有匹配的对话。</p>}
         </div>
         {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
+      </section>
+      <section className="runtime-panel" aria-label="运行仪表盘">
+        <div className="section-heading"><div><span className="eyebrow">RUNTIME</span><h2>调度与运行</h2></div><span className={`runtime-phase phase-${runtimeSnapshot?.status.phase ?? "idle"}`}>{runtimeSnapshot?.status.phase ?? "idle"}</span></div>
+        <div className="runtime-controls">
+          <button type="button" disabled={busy || runtimeSnapshot?.status.phase === "scheduled"} onClick={async () => setRuntimeSnapshot(await window.tsSigner.startScheduler())}>启动调度</button>
+          <button type="button" disabled={busy || runtimeSnapshot?.status.phase !== "scheduled"} onClick={async () => setRuntimeSnapshot(await window.tsSigner.stopScheduler())}>停止调度</button>
+          <button type="button" disabled={busy || Boolean(runtimeSnapshot?.status.activeRun)} onClick={async () => { const started = await window.tsSigner.startRun(); if (started.runId) setAuthStatus(`运行已启动：#${started.runId}`); }}>立即运行</button>
+          {runtimeSnapshot?.status.activeRun && <button type="button" onClick={() => void window.tsSigner.cancelRun(runtimeSnapshot.status.activeRun!.runId)}>取消当前轮次</button>}
+        </div>
+        <p className="runtime-summary">下一次运行：{runtimeSnapshot?.status.nextRunAt ? new Date(runtimeSnapshot.status.nextRunAt).toLocaleString() : "未计划"} · 进度：{runtimeSnapshot?.status.activeRun ? `${runtimeSnapshot.status.activeRun.completedChats}/${runtimeSnapshot.status.activeRun.totalChats}` : "空闲"} · 最近事件 #{runtimeSnapshot?.latestEventSequence ?? 0}</p>
+        <div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-50).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{JSON.stringify(item.event)}</code></div>)}</div>
       </section>
     </main>
   );
