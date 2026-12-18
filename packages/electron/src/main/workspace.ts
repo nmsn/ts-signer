@@ -17,6 +17,16 @@ import {
   listDialogPage,
   type DialogPage,
   type DialogPageFilter,
+  HistoryStoreNotFoundError,
+  HistoryStoreWriteLockRequiredError,
+  SqliteSignRecordStore,
+  withWorkdirLock,
+  workdirPaths,
+  type DailyHistoryStatFilter,
+  type RunFilter,
+  type SignHistoryPage,
+  type SignHistoryRun,
+  type DailyHistoryStat,
 } from "@ts-signer/core";
 import type {
   DesktopSettings,
@@ -117,6 +127,56 @@ export class WorkspaceService {
 
   listDialogs(filter: DialogPageFilter): Promise<DialogPage> {
     return this.dialogPageProvider(this.getSettings().activeWorkdir, filter);
+  }
+
+  async listHistory(filter: RunFilter): Promise<SignHistoryPage> {
+    const workdir = this.getSettings().activeWorkdir;
+    if (!fs.existsSync(workdirPaths(workdir).history)) return { runs: [], total: 0, nextCursor: null };
+    return this.withHistoryStore(workdir, (store) => store.queryRuns(filter));
+  }
+
+  async getHistory(runId: number): Promise<SignHistoryRun | null> {
+    const workdir = this.getSettings().activeWorkdir;
+    if (!fs.existsSync(workdirPaths(workdir).history)) return null;
+    return this.withHistoryStore(workdir, (store) => store.getRun(runId));
+  }
+
+  async getDailyStats(filter: DailyHistoryStatFilter): Promise<DailyHistoryStat[]> {
+    const workdir = this.getSettings().activeWorkdir;
+    if (!fs.existsSync(workdirPaths(workdir).history)) return [];
+    const timezone = filter.timezone ?? this.getConfig().config.timezone;
+    return this.withHistoryStore(workdir, (store) => store.getDailyStats({ ...filter, timezone }));
+  }
+
+  async clearHistory(): Promise<void> {
+    const workdir = this.getSettings().activeWorkdir;
+    if (!fs.existsSync(workdirPaths(workdir).history)) return;
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try { store.clearHistory(); } finally { store.close(); }
+    });
+  }
+
+  async resetCheckpoint(): Promise<void> {
+    const workdir = this.getSettings().activeWorkdir;
+    if (!fs.existsSync(workdirPaths(workdir).history)) return;
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try { store.resetCheckpoint(); } finally { store.close(); }
+    });
+  }
+
+  private async withHistoryStore<T>(workdir: string, query: (store: SqliteSignRecordStore) => T): Promise<T> {
+    try {
+      const store = new SqliteSignRecordStore(workdir, { readOnly: true });
+      try { return query(store); } finally { store.close(); }
+    } catch (error) {
+      if (!(error instanceof HistoryStoreWriteLockRequiredError)) throw error;
+      return withWorkdirLock(workdir, () => {
+        const store = new SqliteSignRecordStore(workdir);
+        try { return query(store); } finally { store.close(); }
+      });
+    }
   }
 
   createProfile(name: string): WorkspaceSnapshot {

@@ -1,4 +1,4 @@
-import type { AccountProfile, DialogPage, DialogPageFilter, RuntimeStatus, SignerConfig } from "@ts-signer/core";
+import type { AccountProfile, DailyHistoryStat, DialogPage, DialogPageFilter, RuntimeStatus, RunFilter, SignHistoryPage, SignHistoryRun, SignerConfig } from "@ts-signer/core";
 
 export type DesktopSettings = {
   baseWorkdir: string;
@@ -34,3 +34,8 @@ export type DialogPageInput = DialogPageFilter;
 export type DialogPageResult = DialogPage;
 export type SequencedRuntimeEvent = { sequence: number; event: unknown };
 export type RuntimeSnapshot = { status: RuntimeStatus; latestEventSequence: number; events: SequencedRuntimeEvent[] };
+export type HistoryFilterInput = Omit<RunFilter, "from" | "to"> & { from?: string; to?: string };
+export type HistoryPageResult = SignHistoryPage;
+export type HistoryRunResult = SignHistoryRun | null;
+export type DailyStatsInput = { from?: string; to?: string; chatId?: string; timezone?: string };
+export type DailyStatsResult = DailyHistoryStat[];

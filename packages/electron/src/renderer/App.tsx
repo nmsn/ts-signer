@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { DesktopSettings } from "../shared/workspace.js";
-import type { AuthEvent, AuthPromptEvent, DialogPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
+import type { AuthEvent, AuthPromptEvent, DailyStatsResult, DialogPageResult, HistoryPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
 import type { SignerConfig, DialogSummary } from "@ts-signer/core";
 
 export function App() {
@@ -25,6 +25,12 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot>();
   const [runtimeEvents, setRuntimeEvents] = useState<SequencedRuntimeEvent[]>([]);
+  const [historyPage, setHistoryPage] = useState<HistoryPageResult>();
+  const [historyCursor, setHistoryCursor] = useState<HistoryPageResult["nextCursor"]>(null);
+  const [historyDetails, setHistoryDetails] = useState<Record<number, NonNullable<Awaited<ReturnType<typeof window.tsSigner.getHistoryRun>>>>>({});
+  const [stats, setStats] = useState<DailyStatsResult>([]);
+  const [statsDays, setStatsDays] = useState<7 | 30>(7);
+  const [statsChatId, setStatsChatId] = useState("");
 
   useEffect(() => {
     let lastSequence = 0;
@@ -74,6 +80,7 @@ export function App() {
         setError(loadError instanceof Error ? loadError.message : String(loadError));
       });
     void reloadConfig();
+    void loadHistory();
     void window.tsSigner.getRuntimeStatus().then((snapshot) => {
       setRuntimeSnapshot(snapshot);
       setRuntimeEvents(snapshot.events);
@@ -102,6 +109,7 @@ export function App() {
       const result = await window.tsSigner.getConfig();
       setConfig(result.config);
       setConfigRevision(result.revision);
+      void loadStats();
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     }
@@ -123,6 +131,10 @@ export function App() {
       setDialogs([]);
       setDialogCursor(null);
       setDialogsLoaded(false);
+      setHistoryPage(undefined);
+      setHistoryDetails({});
+      setHistoryCursor(null);
+      void loadHistory();
       if (authId) void window.tsSigner.cancelAuth(authId);
       setAuthId(undefined);
       setAuthPrompt(undefined);
@@ -144,6 +156,10 @@ export function App() {
       setDialogs([]);
       setDialogCursor(null);
       setDialogsLoaded(false);
+      setHistoryPage(undefined);
+      setHistoryDetails({});
+      setHistoryCursor(null);
+      void loadHistory();
       setNewProfileName("");
       setError(undefined);
     } catch (loadError) {
@@ -217,6 +233,35 @@ export function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function loadHistory(cursor?: HistoryPageResult["nextCursor"]) {
+    try {
+      const page = await window.tsSigner.listHistory({ limit: 50, ...(cursor ? { cursor } : {}) });
+      setHistoryPage((current) => cursor && current ? { ...page, runs: [...current.runs, ...page.runs] } : page);
+      setHistoryCursor(page.nextCursor);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  async function loadStats(days = statsDays, chatId = statsChatId) {
+    const to = new Date();
+    const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
+    try {
+      setStats(await window.tsSigner.getDailyStats({ from: from.toISOString(), to: to.toISOString(), ...(chatId ? { chatId } : {}), timezone: config?.timezone }));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  async function toggleHistoryDetails(runId: number) {
+    if (historyDetails[runId]) {
+      setHistoryDetails((current) => { const next = { ...current }; delete next[runId]; return next; });
+      return;
+    }
+    const details = await window.tsSigner.getHistoryRun(runId);
+    if (details) setHistoryDetails((current) => ({ ...current, [runId]: details }));
   }
 
   return (
@@ -323,6 +368,27 @@ export function App() {
         <p className="runtime-summary">下一次运行：{runtimeSnapshot?.status.nextRunAt ? new Date(runtimeSnapshot.status.nextRunAt).toLocaleString() : "未计划"} · 进度：{runtimeSnapshot?.status.activeRun ? `${runtimeSnapshot.status.activeRun.completedChats}/${runtimeSnapshot.status.activeRun.totalChats}` : "空闲"} · 最近事件 #{runtimeSnapshot?.latestEventSequence ?? 0}</p>
         <div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-50).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{JSON.stringify(item.event)}</code></div>)}</div>
       </section>
+      <section className="history-panel" aria-label="历史与统计">
+        <div className="section-heading"><div><span className="eyebrow">HISTORY</span><h2>签到历史</h2></div><div className="history-maintenance"><button type="button" onClick={() => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); }); }}>清空历史</button><button type="button" onClick={() => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); }}>重置检查点</button></div></div>
+        <p className="dialog-count">共 {historyPage?.total ?? 0} 轮运行</p>
+        <div className="history-list">
+          {historyPage?.runs.map((run) => <article className="history-run" key={run.id}>
+            <button type="button" className="history-run-summary" onClick={() => void toggleHistoryDetails(run.id)}><span>#{run.id} · {new Date(run.startedAt).toLocaleString()}</span><span>{run.executionStatus} · {run.trigger} · {run.successfulChats}/{run.chatCount} 群成功</span></button>
+            {historyDetails[run.id] && <div className="history-detail">{historyDetails[run.id].chats.map((chat) => <div key={chat.chatId}><strong>{chat.chatName ?? chat.chatId}</strong><span>{chat.actionStatus} · {chat.confirmationStatus}</span>{chat.actions.map((action) => <p key={action.position}>{action.type}: {action.resultStatus}{action.errorCode ? ` · ${action.errorCode}` : ""}</p>)}{chat.replies.map((reply) => <p key={`${reply.sentMessageId}-${reply.messageId}`}>回复：{reply.text}</p>)}</div>)}</div>}
+          </article>)}
+          {historyPage?.runs.length === 0 && <p className="empty-state">暂无签到历史。</p>}
+        </div>
+        {historyCursor && <button type="button" className="load-more" onClick={() => void loadHistory(historyCursor)}>加载更多历史</button>}
+        <div className="stats-heading"><div><span className="eyebrow">DAILY ACTIONS</span><h2>动作统计</h2></div><div className="stats-filters"><button type="button" onClick={() => { setStatsDays(7); void loadStats(7); }}>近 7 天</button><button type="button" onClick={() => { setStatsDays(30); void loadStats(30); }}>近 30 天</button><select aria-label="统计群组" value={statsChatId} onChange={(event) => { setStatsChatId(event.target.value); void loadStats(statsDays, event.target.value); }}><option value="">所有群组</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></div></div>
+        <ActionChart stats={stats} />
+      </section>
     </main>
   );
+}
+
+function ActionChart({ stats }: { stats: DailyStatsResult }) {
+  if (stats.length === 0) return <p className="empty-state">所选时间范围没有动作记录。</p>;
+  const maxValue = Math.max(1, ...stats.flatMap((item) => [item.successfulActions, item.failedActions]));
+  const points = (selector: (value: DailyStatsResult[number]) => number) => stats.map((item, index) => `${stats.length === 1 ? 50 : 24 + index * (752 / (stats.length - 1))},${172 - selector(item) * 150 / maxValue}`).join(" ");
+  return <div className="action-chart"><svg viewBox="0 0 800 200" role="img" aria-label="每日动作成功和失败趋势"><polyline points={points((item) => item.successfulActions)} /><polyline points={points((item) => item.failedActions)} /></svg><div className="chart-legend"><span className="success-line">成功动作</span><span className="failure-line">失败动作</span></div><div className="chart-dates"><span>{stats[0].date}</span><span>{stats.at(-1)?.date}</span></div></div>;
 }

@@ -12,6 +12,11 @@ import type {
   DialogPageResult,
   RuntimeSnapshot,
   SequencedRuntimeEvent,
+  HistoryFilterInput,
+  HistoryPageResult,
+  HistoryRunResult,
+  DailyStatsInput,
+  DailyStatsResult,
 } from "../shared/workspace.js";
 
 declare global {
@@ -35,6 +40,11 @@ declare global {
       startRun(): Promise<{ runId: number | null }>;
       cancelRun(runId: number): Promise<{ cancelled: boolean }>;
       onRuntimeEvent(listener: (event: SequencedRuntimeEvent) => void): () => void;
+      listHistory(filter?: HistoryFilterInput): Promise<HistoryPageResult>;
+      getHistoryRun(runId: number): Promise<HistoryRunResult>;
+      getDailyStats(filter?: DailyStatsInput): Promise<DailyStatsResult>;
+      clearHistory(): Promise<void>;
+      resetCheckpoint(): Promise<void>;
     };
   }
 }

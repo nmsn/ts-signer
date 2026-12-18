@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { SqliteSignRecordStore, withWorkdirLock } from "@ts-signer/core";
 
 const require = createRequire(import.meta.url);
 const electronBinary = require("electron") as string;
@@ -142,6 +143,42 @@ describe("Electron Phase 0", () => {
     expect(result.latestEventSequence).toBeGreaterThan(0);
     expect(result.recoveredEvents).toBeGreaterThan(0);
     expect(result.recoveredTypes).toContain("run-started");
+  }, 30_000);
+
+  it("queries history and daily action stats, then clears history and resets checkpoint independently", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-history-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-history-data-");
+    const at = new Date("2026-12-18T01:00:00.000Z");
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        const chat = {
+          chatId: "-100800", chatName: "history fixture", position: 0, success: true,
+          actions: [{ action: { type: "send_text" as const, text: "签到" }, success: true }],
+          replies: [{ sentMessageId: 10, messageId: 11, receivedAt: at, senderId: 12, senderName: "bot", senderType: "bot" as const, replyToMessageId: 10, relation: "direct_reply" as const, text: "签到成功" }],
+        };
+        const runId = store.beginRun(at, "manual");
+        store.recordChat(runId, chat, at, at);
+        store.finishRun(runId, { skipped: false, success: true, chats: [chat] }, at);
+        store.markSigned(at);
+      } finally { store.close(); }
+    });
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callHistoryFlow(target.webSocketDebuggerUrl);
+    expect(result.total).toBe(1);
+    expect(result.chatName).toBe("history fixture");
+    expect(result.replyText).toBe("签到成功");
+    expect(result.successfulActions).toBe(1);
+    expect(result.afterClear).toBe(0);
+    expect(result.statsAfterClear).toBe(0);
   }, 30_000);
 
   it("starts the electron-vite development server with a live preload bridge", async () => {
@@ -645,6 +682,40 @@ async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPh
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[] }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; afterClear: number; statsAfterClear: number }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async resolve => {
+      const page = await window.tsSigner.listHistory({ limit: 1, chatId: '-100800' });
+      const detail = await window.tsSigner.getHistoryRun(page.runs[0].id);
+      const stats = await window.tsSigner.getDailyStats({ from: '2026-12-18T00:00:00.000Z', to: '2026-12-19T00:00:00.000Z', timezone: 'UTC' });
+      await window.tsSigner.clearHistory();
+      const afterClear = await window.tsSigner.listHistory({});
+      const statsAfterClear = await window.tsSigner.getDailyStats({ timezone: 'UTC' });
+      await window.tsSigner.resetCheckpoint();
+      resolve({ total: page.total, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length });
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("History query flow timed out")), 10_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; afterClear: number; statsAfterClear: number }>;
   } finally {
     socket.close();
   }

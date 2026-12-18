@@ -238,4 +238,4 @@ Phase 1 和 Phase 2 至少覆盖以下场景。
 
 Phase 0 桌面壳与 Phase 1 core 共用层已完成。Phase 2 第一条切片已通过测试：main 持久化 workdir/profile 设置，preload 按 `settings:get`、`accounts:list`、`accounts:select` 暴露白名单方法并返回带稳定 `code` 的错误，renderer 展示档案选择器和当前数据目录。评审修复已覆盖：`close()` 与在途连接竞争导致的资源泄漏、调度冲突与认证失败处理、`runOnce` 的 `runId` 句柄、动作结果未知状态、SDK 调用前的目标校验、IPC 通道与错误码，以及 CLI 回归测试。接下来接入档案创建与登录、配置/群组编辑、调度控制、实时日志、历史和图表。CLI 继续作为共享数据和签到行为的回归入口。
 
-Phase 2 后续进度：档案创建与切换、登录挑战（含验证码重试和 2FA）、配置读取/保存与 revision 冲突保护、对话游标分页/搜索、群组选择和配置保留、调度启停、手动运行/取消、main 事件序号与 renderer 快照恢复均已实现。Electron smoke 通过模拟认证、500 项对话和假 runtime 验证公开 IPC 链路。尚待实现历史筛选/详情与折线图、设置及清理界面，并完成 macOS arm64 安装包和真实 Telegram 测试档案端到端验收。
+Phase 2 后续进度：档案创建与切换、登录挑战（含验证码重试和 2FA）、配置读取/保存与 revision 冲突保护、对话游标分页/搜索、群组选择和配置保留、调度启停、手动运行/取消、main 事件序号与 renderer 快照恢复、历史分页/详情、按日动作统计折线图和独立历史清理/检查点重置均已实现。Electron smoke 通过模拟认证、500 项对话、假 runtime 和临时 SQLite 历史库验证公开 IPC 链路。尚待设置页面、macOS arm64 安装包和真实 Telegram 测试档案端到端验收。

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceService } from "./workspace.js";
+import { SqliteSignRecordStore, withWorkdirLock } from "@ts-signer/core";
 
 const directories: string[] = [];
 
@@ -110,5 +111,45 @@ describe("WorkspaceService", () => {
     await workspace.listDialogs(filter);
 
     expect(dialogPageProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"), filter);
+  });
+
+  it("queries history and daily stats, while keeping clear and checkpoint reset independent", async () => {
+    const userDataPath = tempDirectory();
+    const workdir = tempDirectory();
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: workdir });
+    const startedAt = new Date("2026-12-18T01:00:00.000Z");
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        const runId = store.beginRun(startedAt, "manual");
+        const chat = { chatId: "-100900", chatName: "history group", position: 0, success: true, actions: [], replies: [] };
+        store.recordChat(runId, chat, startedAt, startedAt);
+        store.finishRun(runId, { skipped: false, success: true, chats: [chat] }, startedAt);
+        store.markSigned(startedAt);
+      } finally { store.close(); }
+    });
+
+    const page = await workspace.listHistory({ limit: 1 });
+    const details = await workspace.getHistory(page.runs[0].id);
+    const stats = await workspace.getDailyStats({ timezone: "UTC" });
+    expect(page.runs[0]).toMatchObject({ executionStatus: "success", chatCount: 1 });
+    expect(details?.chats[0].chatName).toBe("history group");
+    expect(stats[0]).toMatchObject({ date: "2026-12-18", successfulRuns: 1, successfulChats: 1 });
+
+    await workspace.clearHistory();
+    expect((await workspace.listHistory({})).total).toBe(0);
+    expect((await workspace.getDailyStats({ timezone: "UTC" })).length).toBe(0);
+    const checkpointAfterClear = await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try { return store.load(); } finally { store.close(); }
+    });
+    expect(checkpointAfterClear.last_signed_at).toBe(startedAt.toISOString());
+
+    await workspace.resetCheckpoint();
+    const checkpointAfterReset = await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try { return store.load(); } finally { store.close(); }
+    });
+    expect(checkpointAfterReset.last_signed_at).toBeNull();
   });
 });

@@ -14,6 +14,11 @@ import type {
   DialogPageResult,
   RuntimeSnapshot,
   SequencedRuntimeEvent,
+  HistoryFilterInput,
+  HistoryPageResult,
+  HistoryRunResult,
+  DailyStatsInput,
+  DailyStatsResult,
 } from "../shared/workspace.js";
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -61,6 +66,11 @@ const tsSignerApi = {
     ipcRenderer.on("runtime:event", handler);
     return () => ipcRenderer.removeListener("runtime:event", handler);
   },
+  listHistory: (filter: HistoryFilterInput = {}): Promise<HistoryPageResult> => invoke("history:list", filter),
+  getHistoryRun: (runId: number): Promise<HistoryRunResult> => invoke("history:get", runId),
+  getDailyStats: (filter: DailyStatsInput = {}): Promise<DailyStatsResult> => invoke("stats:daily", filter),
+  clearHistory: (): Promise<void> => invoke("history:clear"),
+  resetCheckpoint: (): Promise<void> => invoke("history:reset-checkpoint"),
 };
 
 contextBridge.exposeInMainWorld("tsSigner", tsSignerApi);

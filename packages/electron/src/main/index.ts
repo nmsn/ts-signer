@@ -88,6 +88,23 @@ function registerIpcHandlers(): void {
     return { cancelled: runtimeHost.cancelRun(Number(runId)) };
   });
 
+  handleIpc("history:list", (input: unknown) => {
+    const filter = parseDateFilter(input);
+    return workspace.listHistory(filter as import("@ts-signer/core").RunFilter);
+  });
+  handleIpc("history:get", (runId: unknown) => {
+    if (!Number.isInteger(runId) || Number(runId) < 1) throw new IpcError("INVALID_ARGUMENT", "History run ID must be a positive integer.");
+    return workspace.getHistory(Number(runId));
+  });
+  handleIpc("stats:daily", (input: unknown) => {
+    const filter = parseDateFilter(input);
+    if (filter.chatId !== undefined && typeof filter.chatId !== "string") throw new IpcError("INVALID_ARGUMENT", "Chat ID must be text.");
+    if (filter.timezone !== undefined && typeof filter.timezone !== "string") throw new IpcError("INVALID_ARGUMENT", "Timezone must be text.");
+    return workspace.getDailyStats(filter as import("@ts-signer/core").DailyHistoryStatFilter);
+  });
+  handleIpc("history:clear", () => workspace.clearHistory());
+  handleIpc("history:reset-checkpoint", () => workspace.resetCheckpoint());
+
   handleIpc("dialogs:list", (input: unknown) => {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new IpcError("INVALID_ARGUMENT", "Dialog page filter is required.");
     const filter = input as { limit?: unknown; search?: unknown; cursor?: unknown };
@@ -173,6 +190,23 @@ function assertTrustedRenderer(event: IpcMainInvokeEvent): void {
   if (!isTrustedRenderer(event)) {
     throw new IpcError("UNTRUSTED_RENDERER", "Untrusted renderer");
   }
+}
+
+function parseDateFilter(input: unknown): Record<string, unknown> & { from?: Date; to?: Date } {
+  if (input === undefined || input === null) return {};
+  if (typeof input !== "object" || Array.isArray(input)) throw new IpcError("INVALID_ARGUMENT", "History filter must be an object.");
+  const filter = input as Record<string, unknown>;
+  const result: Record<string, unknown> & { from?: Date; to?: Date } = {};
+  for (const key of ["from", "to"] as const) {
+    const value = filter[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || Number.isNaN(new Date(value).getTime())) throw new IpcError("INVALID_ARGUMENT", `History ${key} date is invalid.`);
+    result[key] = new Date(value);
+  }
+  for (const key of ["limit", "cursor", "chatId", "status", "trigger", "timezone"] as const) {
+    if (filter[key] !== undefined) result[key] = filter[key];
+  }
+  return result;
 }
 
 async function registerAppProtocol(): Promise<void> {
