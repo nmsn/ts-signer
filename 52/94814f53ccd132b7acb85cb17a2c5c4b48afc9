@@ -1,0 +1,30 @@
+packages/core/src/auth.test.ts
+  s_9bbb24ba12df79::t_a514624e256697 1-57
+packages/core/src/accounts.test.ts
+  s_9bbb24ba12df79::t_a514624e256697 1-79
+packages/core/src/auth.ts
+  s_9bbb24ba12df79::t_a514624e256697 1-39
+packages/core/src/client.test.ts
+  s_9bbb24ba12df79::t_a514624e256697 1-8,12-14,54-68,109-125,209-367
+  s_9bbb24ba12df79::t_0cd13c40006d37 368
+packages/core/src/client.ts
+  s_9bbb24ba12df79::t_a514624e256697 6,8,18-64,69,73,84-85,205-209,213-214,254,257-258,261,263-264,266-270,274-277,281-283,292,297,302-409
+packages/core/src/accounts.ts
+  s_9bbb24ba12df79::t_a514624e256697 1-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5294814f53ccd132b7acb85cb17a2c5c4b48afc9",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
