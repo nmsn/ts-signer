@@ -53,6 +53,8 @@ describe("Electron Phase 0", () => {
     expect(browserWindowResult.coreVersion).toBe("0.1.0");
     expect(browserWindowResult.electronVersion).toMatch(/^\d+\.\d+\.\d+$/);
     expect(browserWindowResult.exposesNodeGlobals).toBe(false);
+    expect(browserWindowResult.workspace?.activeProfile).toBe("default");
+    expect(browserWindowResult.workspace?.profiles.map((profile) => profile.name)).toContain("default");
   }, 30_000);
 
   it("starts the electron-vite development server with a live preload bridge", async () => {
@@ -289,8 +291,14 @@ async function callRendererBridge(
   appName: string;
   version: string;
   electronVersion: string;
-                coreVersion: string;
+  coreVersion: string;
   exposesNodeGlobals: boolean;
+  workspace?: {
+    baseWorkdir: string;
+    activeProfile: string;
+    activeWorkdir: string;
+    profiles: Array<{ name: string; isDefault: boolean }>;
+  };
 }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
@@ -380,12 +388,27 @@ async function callRendererBridge(
       awaitPromise: true,
       returnByValue: true,
     });
-    return response.result?.result?.value as {
+    const appInfo = response.result?.result?.value as {
       appName: string;
       version: string;
       electronVersion: string;
-            coreVersion: string;
+      coreVersion: string;
       exposesNodeGlobals: boolean;
+    };
+    const workspaceResponse = await sendCommand("Runtime.evaluate", {
+      expression:
+        "Promise.all([window.tsSigner.getSettings(), window.tsSigner.listProfiles()]).then(([settings, profiles]) => ({ baseWorkdir: settings.baseWorkdir, activeProfile: settings.activeProfile, activeWorkdir: settings.activeWorkdir, profiles }))",
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    return {
+      ...appInfo,
+      workspace: workspaceResponse.result?.result?.value as {
+        baseWorkdir: string;
+        activeProfile: string;
+        activeWorkdir: string;
+        profiles: Array<{ name: string; isDefault: boolean }>;
+      },
     };
   } finally {
     socket.close();

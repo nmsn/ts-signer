@@ -6,9 +6,11 @@ import {
   protocol,
   type IpcMainInvokeEvent,
 } from "electron";
-import { CORE_VERSION } from "@ts-signer/core";
+import { CORE_VERSION, resolveWorkdir } from "@ts-signer/core";
 import { resolve, relative, isAbsolute, sep, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { WorkspaceService } from "./workspace.js";
+import { IpcError, type IpcResult } from "../shared/ipc.js";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -24,6 +26,7 @@ protocol.registerSchemesAsPrivileged([
 app.setName("ts-signer");
 
 let mainWindow: BrowserWindow | undefined;
+let workspace: WorkspaceService;
 const appUrl = "ts-signer://app/index.html";
 const smokeUserDataPath = process.env.TS_SIGNER_SMOKE_USER_DATA;
 if (process.env.TS_SIGNER_SMOKE_TEST === "1" && smokeUserDataPath) {
@@ -47,18 +50,62 @@ function isTrustedRenderer(event: IpcMainInvokeEvent): boolean {
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle("app:get-info", (event) => {
-    if (!isTrustedRenderer(event)) {
-      throw new Error("Untrusted renderer");
-    }
+  handleIpc("app:get-info", () => ({
+    appName: app.getName(),
+    version: app.getVersion(),
+    electronVersion: process.versions.electron ?? "unknown",
+    coreVersion: CORE_VERSION,
+  }));
 
-    return {
-      appName: app.getName(),
-      version: app.getVersion(),
-      electronVersion: process.versions.electron ?? "unknown",
-      coreVersion: CORE_VERSION,
-    };
+  handleIpc("settings:get", () => workspace.getSettings());
+
+  handleIpc("accounts:list", () => workspace.listProfiles());
+
+  handleIpc("accounts:select", (name: unknown) => {
+    if (typeof name !== "string") {
+      throw new IpcError("INVALID_ARGUMENT", "Profile name must be a string.");
+    }
+    return workspace.selectProfile(name);
   });
+}
+
+function handleIpc<T>(
+  channel: string,
+  handler: (...args: unknown[]) => T | Promise<T>,
+): void {
+  ipcMain.handle(channel, async (event, ...args): Promise<IpcResult<T>> => {
+    try {
+      assertTrustedRenderer(event);
+      return { ok: true, value: await handler(...args) };
+    } catch (error) {
+      return {
+        ok: false,
+        error: {
+          code: ipcErrorCode(error),
+          message: error instanceof Error ? error.message : String(error),
+        },
+      };
+    }
+  });
+}
+
+function ipcErrorCode(error: unknown): string {
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    error.code
+  ) {
+    return error.code;
+  }
+  return "INTERNAL_ERROR";
+}
+
+function assertTrustedRenderer(event: IpcMainInvokeEvent): void {
+  if (!isTrustedRenderer(event)) {
+    throw new IpcError("UNTRUSTED_RENDERER", "Untrusted renderer");
+  }
 }
 
 async function registerAppProtocol(): Promise<void> {
@@ -126,6 +173,10 @@ function createMainWindow(): BrowserWindow {
 
 app.whenReady().then(async () => {
   await registerAppProtocol();
+  workspace = new WorkspaceService({
+    userDataPath: app.getPath("userData"),
+    defaultWorkdir: resolveWorkdir(process.env.TS_SIGNER_WORKDIR),
+  });
   registerIpcHandlers();
   mainWindow = createMainWindow();
 

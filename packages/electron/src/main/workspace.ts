@@ -1,0 +1,134 @@
+import fs from "node:fs";
+import path from "node:path";
+import {
+  listAccountProfiles,
+  normalizeAccountName,
+  resolveAccountWorkdir,
+  resolveWorkdir,
+  type AccountProfile,
+} from "@ts-signer/core";
+import type {
+  DesktopSettings,
+  WorkspaceSnapshot,
+} from "../shared/workspace.js";
+
+export class WorkspaceError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "WorkspaceError";
+  }
+}
+
+type WorkspaceSettings = {
+  baseWorkdir?: string;
+  activeProfile?: string;
+};
+
+export class WorkspaceService {
+  private readonly settingsPath: string;
+  private settings: Required<WorkspaceSettings>;
+
+  constructor(options: { userDataPath: string; defaultWorkdir?: string }) {
+    this.settingsPath = path.join(options.userDataPath, "settings.json");
+    this.settings = this.readSettings(options.defaultWorkdir);
+    this.persistSettings();
+  }
+
+  getSnapshot(): WorkspaceSnapshot {
+    const profiles = listAccountProfiles(this.settings.baseWorkdir);
+    const activeProfile = profiles.some((profile) => profile.name === this.settings.activeProfile)
+      ? this.settings.activeProfile
+      : "default";
+    return {
+      baseWorkdir: this.settings.baseWorkdir,
+      activeProfile,
+      activeWorkdir: resolveAccountWorkdir(this.settings.baseWorkdir, activeProfile),
+      profiles,
+    };
+  }
+
+  getSettings(): DesktopSettings {
+    const snapshot = this.getSnapshot();
+    return {
+      baseWorkdir: snapshot.baseWorkdir,
+      activeProfile: snapshot.activeProfile,
+      activeWorkdir: snapshot.activeWorkdir,
+    };
+  }
+
+  listProfiles(): AccountProfile[] {
+    return this.getSnapshot().profiles;
+  }
+
+  selectProfile(name: string): WorkspaceSnapshot {
+    let normalized: string;
+    try {
+      normalized = normalizeAccountName(name);
+    } catch (error) {
+      throw new WorkspaceError(
+        "INVALID_PROFILE_NAME",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    const profiles = listAccountProfiles(this.settings.baseWorkdir);
+    if (!profiles.some((profile) => profile.name === normalized)) {
+      throw new WorkspaceError(
+        "PROFILE_NOT_FOUND",
+        `Profile "${normalized}" does not exist.`,
+      );
+    }
+    this.settings = { ...this.settings, activeProfile: normalized };
+    this.persistSettings();
+    return this.getSnapshot();
+  }
+
+  private readSettings(defaultWorkdir?: string): Required<WorkspaceSettings> {
+    let saved: WorkspaceSettings = {};
+    if (fs.existsSync(this.settingsPath)) {
+      const parsed: unknown = JSON.parse(fs.readFileSync(this.settingsPath, "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new WorkspaceError(
+          "SETTINGS_INVALID",
+          "Desktop settings must be a JSON object.",
+        );
+      }
+      const value = parsed as Record<string, unknown>;
+      if (value.baseWorkdir !== undefined && typeof value.baseWorkdir !== "string") {
+        throw new WorkspaceError(
+          "SETTINGS_INVALID",
+          "Desktop settings contain an invalid workdir.",
+        );
+      }
+      if (value.activeProfile !== undefined && typeof value.activeProfile !== "string") {
+        throw new WorkspaceError(
+          "SETTINGS_INVALID",
+          "Desktop settings contain an invalid profile name.",
+        );
+      }
+      saved = value as WorkspaceSettings;
+    }
+    const baseWorkdir = resolveWorkdir(saved.baseWorkdir ?? defaultWorkdir);
+    let activeProfile = saved.activeProfile
+      ? normalizeAccountName(saved.activeProfile)
+      : "default";
+    if (!listAccountProfiles(baseWorkdir).some((profile) => profile.name === activeProfile)) {
+      activeProfile = "default";
+    }
+    return { baseWorkdir, activeProfile };
+  }
+
+  private persistSettings(): void {
+    fs.mkdirSync(path.dirname(this.settingsPath), { recursive: true, mode: 0o700 });
+    const temporaryPath = `${this.settingsPath}.${process.pid}.tmp`;
+    fs.writeFileSync(
+      temporaryPath,
+      `${JSON.stringify(this.settings, null, 2)}\n`,
+      { encoding: "utf8", mode: 0o600 },
+    );
+    fs.renameSync(temporaryPath, this.settingsPath);
+    if (process.platform !== "win32") fs.chmodSync(this.settingsPath, 0o600);
+  }
+}
