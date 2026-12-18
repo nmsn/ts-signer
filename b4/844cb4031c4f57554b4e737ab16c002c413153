@@ -1,0 +1,38 @@
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_a3cef9be4d4132 67-81
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_fa8b89913c5738 24-25
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_fa8b89913c5738 64-70
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_fa8b89913c5738 5,67-74,76,79-80
+  s_9bbb24ba12df79::t_a3cef9be4d4132 75,77-78
+  s_9bbb24ba12df79::t_2a107f07611c68 81-82
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_fa8b89913c5738 11,44-59,87-90
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_fa8b89913c5738 14
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_87596de3c39a27 451,472
+  s_9bbb24ba12df79::t_bb7b2b98384b84 60-61,63-69,71-73,75-82,440-450,452-471,473
+  s_9bbb24ba12df79::t_90b8dd9c6248aa 70
+  s_9bbb24ba12df79::t_b76234b91d7023 62,74
+  s_9bbb24ba12df79::t_11dd819aeac3a1 474-476
+  s_9bbb24ba12df79::t_874ff66dabccb4 477
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4844cb4031c4f57554b4e737ab16c002c413153",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
