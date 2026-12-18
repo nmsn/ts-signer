@@ -5,15 +5,25 @@ export type SignState = {
   last_signed_at: string | null;
 };
 
-export function formatLocalDateString(d: Date): string {
+export function formatLocalDateString(d: Date, timezone?: string): string {
+  if (timezone) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(d);
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
+  }
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
-function nextCronAfter(signAtCron: string, from: Date): Date {
-  const cron = new Cron(signAtCron);
+function nextCronAfter(signAtCron: string, from: Date, timezone?: string): Date {
+  const cron = new Cron(signAtCron, timezone ? { timezone } : {});
   const next = cron.nextRun(from);
   if (!next) {
     throw new Error(`No next run for cron: ${signAtCron}`);
@@ -26,6 +36,7 @@ export function needSign(
   signAtCron: string,
   now: Date,
   force: boolean,
+  timezone?: string,
 ): boolean {
   if (force) {
     return true;
@@ -33,7 +44,7 @@ export function needSign(
   if (state.last_signed_date === null) {
     return true;
   }
-  const today = formatLocalDateString(now);
+  const today = formatLocalDateString(now, timezone);
   if (state.last_signed_date !== today) {
     return true;
   }
@@ -41,7 +52,7 @@ export function needSign(
     return true;
   }
   const lastAt = new Date(state.last_signed_at);
-  const next = nextCronAfter(signAtCron, lastAt);
+  const next = nextCronAfter(signAtCron, lastAt, timezone);
   return next.getTime() <= now.getTime();
 }
 
@@ -50,8 +61,9 @@ export function computeNextRun(
   now: Date,
   randomSeconds: number,
   rng: () => number = Math.random,
+  timezone?: string,
 ): Date {
-  const next = nextCronAfter(signAtCron, now);
+  const next = nextCronAfter(signAtCron, now, timezone);
   const jitter = Math.floor(rng() * (randomSeconds + 1));
   return new Date(next.getTime() + jitter * 1000);
 }

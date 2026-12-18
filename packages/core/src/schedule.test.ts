@@ -54,6 +54,33 @@ describe("needSign", () => {
     };
     expect(needSign(state, hourlyCron, now, false)).toBe(true);
   });
+
+  it("uses the configured timezone for the current day and next cron", () => {
+    const state: SignState = {
+      last_signed_date: "2026-12-17",
+      last_signed_at: "2026-12-16T22:00:00.000Z",
+    };
+    const now = new Date("2026-12-16T23:59:00.000Z");
+    const originalTimezone = process.env.TZ;
+    process.env.TZ = "UTC";
+    try {
+      expect(
+        needSign(state, "0 8 * * *", now, false, "Asia/Shanghai"),
+      ).toBe(false);
+      expect(
+        computeNextRun(
+          "0 8 * * *",
+          now,
+          0,
+          () => 0,
+          "Asia/Shanghai",
+        ),
+      ).toEqual(new Date("2026-12-17T00:00:00.000Z"));
+    } finally {
+      if (originalTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTimezone;
+    }
+  });
 });
 
 describe("computeNextRun", () => {

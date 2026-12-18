@@ -35,6 +35,8 @@ export async function runScheduler({
       config.sign_at,
       now,
       config.random_seconds,
+      Math.random,
+      config.timezone,
     );
     await sleep(Math.max(0, next.getTime() - now.getTime()));
   }
