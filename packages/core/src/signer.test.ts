@@ -77,7 +77,7 @@ function config(
   actions: SignerConfig["chats"][number]["actions"],
 ): SignerConfig {
   return {
-    version: 1,
+    version: 2,
     sign_at: "0 6 * * *",
     random_seconds: 0,
     sign_interval: 0,
@@ -107,6 +107,25 @@ describe("signOnce", () => {
 
     expect(bridge.sent).toEqual([{ chatId: "@signbot", text: "/sign" }]);
     expect(store.marked).toEqual([now]);
+  });
+
+  it("returns start and finish times for each action", async () => {
+    const bridge = new FakeBridge();
+    const store = new FakeStore();
+
+    const result = await signOnce({
+      config: config([{ type: "send_text", text: "/sign" }]),
+      bridge,
+      store,
+      now: new Date("2026-12-17T08:00:00.000Z"),
+    });
+
+    const action = result.chats[0]?.actions[0];
+    expect(action?.startedAt).toBeInstanceOf(Date);
+    expect(action?.finishedAt).toBeInstanceOf(Date);
+    expect(action?.finishedAt?.getTime()).toBeGreaterThanOrEqual(
+      action?.startedAt?.getTime() ?? Number.POSITIVE_INFINITY,
+    );
   });
 
   it("finds a matching callback button and clicks it", async () => {
@@ -264,6 +283,7 @@ describe("signOnce", () => {
       2,
       "@signbot",
       "/second",
+      undefined,
     );
     expect(result.success).toBe(false);
     expect(result.chats[0]?.actions.map((action) => action.success)).toEqual([
@@ -291,5 +311,83 @@ describe("signOnce", () => {
 
     expect(bridge.sent).toEqual([]);
     expect(store.marked).toEqual([]);
+  });
+
+  it("does not run or mark a round when every configured chat is disabled", async () => {
+    const bridge = new FakeBridge();
+    const store = new FakeStore();
+    const disabledConfig = config([{ type: "send_text", text: "/sign" }]);
+    disabledConfig.chats[0].enabled = false;
+
+    const result = await signOnce({
+      config: disabledConfig,
+      bridge,
+      store,
+      force: true,
+    });
+
+    expect(result).toEqual({
+      skipped: true,
+      success: true,
+      chats: [],
+      skipReason: "no_enabled_chats",
+    });
+    expect(bridge.sent).toEqual([]);
+    expect(store.marked).toEqual([]);
+  });
+
+  it("cancels between actions and does not execute the rest of the round", async () => {
+    const bridge = new FakeBridge();
+    const store = new FakeStore();
+    const controller = new AbortController();
+    const sendText = bridge.sendText.bind(bridge);
+    bridge.sendText = async (chatId, text) => {
+      const result = await sendText(chatId, text);
+      if (text === "/first") controller.abort();
+      return result;
+    };
+    const result = await signOnce({
+      config: config([
+        { type: "send_text", text: "/first" },
+        { type: "send_text", text: "/second" },
+      ]),
+      bridge,
+      store,
+      signal: controller.signal,
+    });
+
+    expect(bridge.sent).toEqual([{ chatId: "@signbot", text: "/first" }]);
+    expect(result.success).toBe(false);
+    expect(result.terminationReason).toBe("cancelled");
+    expect(store.marked).toHaveLength(0);
+  });
+
+  it("records an in-flight action as unknown when cancelled mid-request", async () => {
+    const bridge = new FakeBridge();
+    const store = new FakeStore();
+    const controller = new AbortController();
+    let rejectSend: ((error: Error) => void) | undefined;
+    bridge.sendText = async () => {
+      controller.abort();
+      return new Promise((_resolve, reject) => {
+        rejectSend = reject;
+      });
+    };
+
+    const run = signOnce({
+      config: config([{ type: "send_text", text: "/first" }]),
+      bridge,
+      store,
+      signal: controller.signal,
+    });
+    rejectSend?.(new Error("request aborted"));
+    const result = await run;
+
+    expect(result.success).toBe(false);
+    expect(result.terminationReason).toBe("cancelled");
+    expect(result.chats[0]?.actions[0]).toMatchObject({
+      status: "unknown",
+      errorCode: "RESULT_UNKNOWN",
+    });
   });
 });

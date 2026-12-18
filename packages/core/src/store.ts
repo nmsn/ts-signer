@@ -4,6 +4,7 @@ import Database from "better-sqlite3";
 import { workdirPaths } from "./paths.js";
 import type { SignState } from "./schedule.js";
 import { formatLocalDateString } from "./schedule.js";
+import type { SignAction } from "./config.js";
 import type { SignChatResult, SignRunResult } from "./signer.js";
 
 export type SignRunTrigger = "scheduled" | "manual";
@@ -27,6 +28,21 @@ export type SignHistoryReply = {
   text: string;
 };
 
+export type SignHistoryActionStatus =
+  | "success"
+  | "failed"
+  | "cancelled"
+  | "unknown";
+
+export type SignHistoryAction = {
+  position: number;
+  type: SignAction["type"];
+  resultStatus: SignHistoryActionStatus;
+  startedAt: string;
+  finishedAt: string;
+  errorCode: string | null;
+};
+
 export type SignHistoryChat = {
   chatId: string;
   chatName: string | null;
@@ -36,6 +52,7 @@ export type SignHistoryChat = {
   actionStatus: "success" | "failed";
   confirmationStatus: "unverified";
   error: string | null;
+  actions: SignHistoryAction[];
   replies: SignHistoryReply[];
 };
 
@@ -45,12 +62,80 @@ export type SignHistoryRun = {
   finishedAt: string | null;
   trigger: SignRunTrigger;
   executionStatus: SignExecutionStatus;
+  terminationReason: "cancelled" | "interrupted" | null;
+  errorCode: string | null;
   chats: SignHistoryChat[];
 };
 
+export type SignHistoryCursor = {
+  startedAt: string;
+  id: number;
+};
+
+export type RunFilter = {
+  limit?: number;
+  cursor?: SignHistoryCursor;
+  from?: Date;
+  to?: Date;
+  chatId?: string;
+  status?: SignExecutionStatus;
+  trigger?: SignRunTrigger;
+};
+
+export type SignHistorySummary = Omit<SignHistoryRun, "chats"> & {
+  chatCount: number;
+  successfulChats: number;
+  failedChats: number;
+};
+
+export type SignHistoryPage = {
+  runs: SignHistorySummary[];
+  total: number;
+  nextCursor: SignHistoryCursor | null;
+};
+
+export type DailyHistoryStat = {
+  date: string;
+  totalRuns: number;
+  successfulRuns: number;
+  partialRuns: number;
+  failedRuns: number;
+  cancelledRuns: number;
+  interruptedRuns: number;
+  successfulChats: number;
+  failedChats: number;
+  successfulActions: number;
+  failedActions: number;
+};
+
+export type DailyHistoryStatFilter = {
+  from?: Date;
+  to?: Date;
+  chatId?: string;
+  timezone?: string;
+};
+
+export class HistoryStoreWriteLockRequiredError extends Error {
+  readonly code = "HISTORY_WRITE_LOCK_REQUIRED";
+
+  constructor(workdir: string) {
+    super(`Opening or upgrading history requires the profile lock: ${workdir}`);
+    this.name = "HistoryStoreWriteLockRequiredError";
+  }
+}
+
+export class HistoryStoreNotFoundError extends Error {
+  readonly code = "HISTORY_NOT_FOUND";
+
+  constructor(workdir: string) {
+    super(`No history database exists for this profile: ${workdir}`);
+    this.name = "HistoryStoreNotFoundError";
+  }
+}
+
 export interface SignRecordStore {
   load(): SignState;
-  markSigned(at: Date): void;
+  markSigned(at: Date, timezone?: string): void;
 }
 
 export interface SignHistoryStore extends SignRecordStore {
@@ -63,6 +148,12 @@ export interface SignHistoryStore extends SignRecordStore {
   ): void;
   finishRun(runId: number, result: SignRunResult, finishedAt: Date): void;
   listRuns(limit: number): SignHistoryRun[];
+  queryRuns(filter?: RunFilter): SignHistoryPage;
+  getRun(runId: number): SignHistoryRun | null;
+  getDailyStats(filter?: DailyHistoryStatFilter): DailyHistoryStat[];
+  recoverInterruptedRuns(at: Date): number;
+  clearHistory(): void;
+  resetCheckpoint(): void;
 }
 
 type RunRow = {
@@ -71,6 +162,16 @@ type RunRow = {
   finished_at: string | null;
   trigger: SignRunTrigger;
   execution_status: SignExecutionStatus;
+  termination_reason: "cancelled" | "interrupted" | null;
+  error_code: string | null;
+};
+
+type PageRunRow = Omit<RunRow, "termination_reason" | "error_code"> & {
+  termination_reason: RunRow["termination_reason"];
+  error_code: RunRow["error_code"];
+  chat_count: number;
+  successful_chats: number;
+  failed_chats: number;
 };
 
 type ChatRow = {
@@ -83,6 +184,32 @@ type ChatRow = {
   action_status: "success" | "failed";
   confirmation_status: "unverified";
   error: string | null;
+};
+
+type ActionRow = {
+  position: number;
+  type: SignAction["type"];
+  result_status: SignHistoryActionStatus;
+  started_at: string;
+  finished_at: string;
+  error_code: string | null;
+};
+
+type DailyStatRow = {
+  run_id: number;
+  started_at: string;
+  execution_status: SignExecutionStatus;
+  termination_reason: RunRow["termination_reason"];
+  chat_run_id: number | null;
+  action_status: "success" | "failed" | null;
+  action_id: number | null;
+  result_status: SignHistoryActionStatus | null;
+};
+
+type DailyStatAccumulator = DailyHistoryStat & {
+  runsSeen: Set<number>;
+  chatsSeen: Set<number>;
+  actionsSeen: Set<number>;
 };
 
 type ReplyRow = {
@@ -113,6 +240,13 @@ function summarizeErrors(result: SignChatResult): string | null {
   return errors.length > 0 ? errors.join("; ").slice(0, 2_000) : null;
 }
 
+function actionErrorCode(error: string | undefined): string | null {
+  if (!error) return null;
+  if (/No callback button/i.test(error)) return "BUTTON_TIMEOUT";
+  if (/FLOOD_WAIT/i.test(error)) return "FLOOD_WAIT";
+  return "ACTION_FAILED";
+}
+
 /** Legacy adapter retained for existing callers; the CLI now uses SQLite. */
 export class JsonSignRecordStore implements SignRecordStore {
   private readonly statePath: string;
@@ -136,9 +270,9 @@ export class JsonSignRecordStore implements SignRecordStore {
     }
   }
 
-  markSigned(at: Date): void {
+  markSigned(at: Date, timezone?: string): void {
     const state: SignState = {
-      last_signed_date: formatLocalDateString(at),
+      last_signed_date: formatLocalDateString(at, timezone),
       last_signed_at: at.toISOString(),
     };
     fs.mkdirSync(path.dirname(this.statePath), { recursive: true });
@@ -149,25 +283,59 @@ export class JsonSignRecordStore implements SignRecordStore {
 export class SqliteSignRecordStore implements SignHistoryStore {
   private readonly db: Database.Database;
 
-  constructor(workdir: string) {
+  constructor(workdir: string, options: { readOnly?: boolean } = {}) {
     const paths = workdirPaths(workdir);
-    fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
-    this.db = new Database(paths.history);
-    if (process.platform !== "win32") {
+    if (options.readOnly && !fs.existsSync(paths.history)) {
+      throw new HistoryStoreNotFoundError(workdir);
+    }
+    if (!options.readOnly) {
+      fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+    }
+    this.db = new Database(paths.history, {
+      ...(options.readOnly ? { readonly: true, fileMustExist: true } : {}),
+    });
+    if (!options.readOnly && process.platform !== "win32") {
       fs.chmodSync(paths.history, 0o600);
     }
     this.db.pragma("foreign_keys = ON");
     this.db.pragma("busy_timeout = 5000");
-    this.migrate();
-    this.importLegacyState(paths.state);
+    try {
+      if (options.readOnly) {
+      const version = this.db.pragma("user_version", { simple: true }) as number;
+      if (version > 2) {
+        this.db.close();
+        throw new Error(`Unsupported history database version: ${version}`);
+      }
+      const state = this.db
+        .prepare("SELECT singleton FROM sign_state WHERE singleton = 1")
+        .get();
+      if (version !== 2 || !state) {
+        this.db.close();
+        throw new HistoryStoreWriteLockRequiredError(workdir);
+      }
+      return;
+      }
+      this.migrate();
+      this.importLegacyState(paths.state);
+    } catch (error) {
+      if (this.db.open) this.db.close();
+      throw error;
+    }
   }
 
   private migrate(): void {
-    const version = this.db.pragma("user_version", { simple: true }) as number;
+    let version = this.db.pragma("user_version", { simple: true }) as number;
     if (version > 1) {
-      throw new Error(`Unsupported history database version: ${version}`);
+      if (version > 2) {
+        throw new Error(`Unsupported history database version: ${version}`);
+      }
+    }
+    if (version === 2) {
+      return;
     }
     if (version === 1) {
+      this.backupVersionOneDatabase();
+      this.migrateToVersionTwo();
       return;
     }
 
@@ -227,6 +395,52 @@ export class SqliteSignRecordStore implements SignHistoryStore {
       this.db.pragma("user_version = 1");
     });
     createSchema();
+    version = this.db.pragma("user_version", { simple: true }) as number;
+    if (version === 1) {
+      this.migrateToVersionTwo();
+    }
+  }
+
+  private backupVersionOneDatabase(): void {
+    const backupPath = path.join(
+      path.dirname(this.db.name),
+      "history.sqlite-v1.bak",
+    );
+    if (fs.existsSync(backupPath)) return;
+    this.db.prepare("VACUUM INTO ?").run(backupPath);
+    if (process.platform !== "win32") {
+      fs.chmodSync(backupPath, 0o600);
+    }
+  }
+
+  private migrateToVersionTwo(): void {
+    const migrate = this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE sign_runs ADD COLUMN termination_reason TEXT
+          CHECK (termination_reason IS NULL OR termination_reason IN ('cancelled', 'interrupted'));
+        ALTER TABLE sign_runs ADD COLUMN error_code TEXT;
+
+        CREATE TABLE sign_run_actions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          chat_run_id INTEGER NOT NULL REFERENCES sign_run_chats(id) ON DELETE CASCADE,
+          position INTEGER NOT NULL,
+          type TEXT NOT NULL CHECK (type IN ('send_text', 'click_keyboard_by_text')),
+          result_status TEXT NOT NULL CHECK (
+            result_status IN ('success', 'failed', 'cancelled', 'unknown')
+          ),
+          started_at TEXT NOT NULL,
+          finished_at TEXT NOT NULL,
+          error_code TEXT,
+          UNIQUE (chat_run_id, position)
+        );
+
+        CREATE INDEX sign_run_chats_chat_run_idx ON sign_run_chats(chat_id, run_id);
+        CREATE INDEX sign_run_actions_chat_position_idx
+          ON sign_run_actions(chat_run_id, position);
+      `);
+      this.db.pragma("user_version = 2");
+    });
+    migrate();
   }
 
   private importLegacyState(statePath: string): void {
@@ -270,14 +484,14 @@ export class SqliteSignRecordStore implements SignHistoryStore {
     return row ?? emptyState();
   }
 
-  markSigned(at: Date): void {
+  markSigned(at: Date, timezone?: string): void {
     this.db
       .prepare(
         `UPDATE sign_state
          SET last_signed_date = ?, last_signed_at = ?
          WHERE singleton = 1`,
       )
-      .run(formatLocalDateString(at), toIsoString(at));
+      .run(formatLocalDateString(at, timezone), toIsoString(at));
   }
 
   beginRun(startedAt: Date, trigger: SignRunTrigger): number {
@@ -314,6 +528,23 @@ export class SqliteSignRecordStore implements SignHistoryStore {
           summarizeErrors(result),
         );
       const chatRunId = Number(chatRow.lastInsertRowid);
+      const insertAction = this.db
+        .prepare(
+          "INSERT INTO sign_run_actions " +
+            "(chat_run_id, position, type, result_status, started_at, finished_at, error_code) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        );
+      for (const [position, action] of result.actions.entries()) {
+        insertAction.run(
+          chatRunId,
+          position,
+          action.action.type,
+          action.status ?? (action.success ? "success" : "failed"),
+          toIsoString(action.startedAt ?? startedAt),
+          toIsoString(action.finishedAt ?? finishedAt),
+          action.errorCode ?? actionErrorCode(action.error),
+        );
+      }
       const insertReply = this.db.prepare(
         `INSERT INTO sign_run_replies
           (chat_run_id, sent_message_id, message_id, received_at, sender_id,
@@ -355,9 +586,16 @@ export class SqliteSignRecordStore implements SignHistoryStore {
           : "failed";
       this.db
         .prepare(
-          "UPDATE sign_runs SET finished_at = ?, execution_status = ? WHERE id = ?",
+          "UPDATE sign_runs SET finished_at = ?, execution_status = ?, " +
+            "termination_reason = ?, error_code = ? WHERE id = ?",
         )
-        .run(toIsoString(finishedAt), executionStatus, runId);
+        .run(
+          toIsoString(finishedAt),
+          executionStatus,
+          result.terminationReason ?? null,
+          result.errorCode ?? null,
+          runId,
+        );
 
       if (result.success) {
         const startedAt = new Date(run.started_at);
@@ -367,7 +605,7 @@ export class SqliteSignRecordStore implements SignHistoryStore {
              SET last_signed_date = ?, last_signed_at = ?
              WHERE singleton = 1`,
           )
-          .run(formatLocalDateString(startedAt), run.started_at);
+          .run(formatLocalDateString(startedAt, result.timezone), run.started_at);
       }
     });
     finish();
@@ -379,7 +617,8 @@ export class SqliteSignRecordStore implements SignHistoryStore {
     }
     const runs = this.db
       .prepare(
-        `SELECT id, started_at, finished_at, trigger, execution_status
+        `SELECT id, started_at, finished_at, trigger, execution_status,
+                termination_reason, error_code
          FROM sign_runs ORDER BY started_at DESC, id DESC LIMIT ?`,
       )
       .all(limit) as RunRow[];
@@ -398,38 +637,301 @@ export class SqliteSignRecordStore implements SignHistoryStore {
         finishedAt: run.finished_at,
         trigger: run.trigger,
         executionStatus: run.execution_status,
-        chats: chats.map((chat) => {
-          const replies = this.db
-            .prepare(
-              `SELECT sent_message_id, message_id, received_at, sender_id,
-                      sender_name, sender_type, reply_to_message_id, relation, text
-               FROM sign_run_replies WHERE chat_run_id = ? ORDER BY received_at`,
-            )
-            .all(chat.id) as ReplyRow[];
-          return {
-            chatId: chat.chat_id,
-            chatName: chat.chat_name,
-            position: chat.position,
-            startedAt: chat.started_at,
-            finishedAt: chat.finished_at,
-            actionStatus: chat.action_status,
-            confirmationStatus: chat.confirmation_status,
-            error: chat.error,
-            replies: replies.map((reply) => ({
-              sentMessageId: reply.sent_message_id,
-              messageId: reply.message_id,
-              receivedAt: reply.received_at,
-              senderId: reply.sender_id,
-              senderName: reply.sender_name,
-              senderType: reply.sender_type,
-              replyToMessageId: reply.reply_to_message_id,
-              relation: reply.relation,
-              text: reply.text,
-            })),
-          };
-        }),
+        terminationReason: run.termination_reason,
+        errorCode: run.error_code,
+        chats: chats.map((chat) => this.readHistoryChat(chat)),
       };
     });
+  }
+
+  getRun(runId: number): SignHistoryRun | null {
+    const run = this.db
+      .prepare(
+        `SELECT id, started_at, finished_at, trigger, execution_status,
+                termination_reason, error_code
+         FROM sign_runs WHERE id = ?`,
+      )
+      .get(runId) as RunRow | undefined;
+    if (!run) return null;
+
+    const chats = this.db
+      .prepare(
+        `SELECT id, chat_id, chat_name, position, started_at, finished_at,
+                action_status, confirmation_status, error
+         FROM sign_run_chats WHERE run_id = ? ORDER BY position`,
+      )
+      .all(runId) as ChatRow[];
+    return {
+      id: run.id,
+      startedAt: run.started_at,
+      finishedAt: run.finished_at,
+      trigger: run.trigger,
+      executionStatus: run.execution_status,
+      terminationReason: run.termination_reason,
+      errorCode: run.error_code,
+      chats: chats.map((chat) => this.readHistoryChat(chat)),
+    };
+  }
+
+  queryRuns(filter: RunFilter = {}): SignHistoryPage {
+    const limit = filter.limit ?? 50;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error("History page size must be an integer from 1 to 500.");
+    }
+
+    const clauses: string[] = [];
+    const parameters: Array<string | number> = [];
+    if (filter.from) {
+      clauses.push("started_at >= ?");
+      parameters.push(toIsoString(filter.from));
+    }
+    if (filter.to) {
+      clauses.push("started_at < ?");
+      parameters.push(toIsoString(filter.to));
+    }
+    if (filter.status) {
+      clauses.push("execution_status = ?");
+      parameters.push(filter.status);
+    }
+    if (filter.trigger) {
+      clauses.push("trigger = ?");
+      parameters.push(filter.trigger);
+    }
+    if (filter.chatId) {
+      clauses.push(
+        "EXISTS (SELECT 1 FROM sign_run_chats c WHERE c.run_id = sign_runs.id AND c.chat_id = ?)",
+      );
+      parameters.push(filter.chatId);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const totalRow = this.db
+      .prepare(`SELECT COUNT(*) AS total FROM sign_runs ${where}`)
+      .get(...parameters) as { total: number };
+
+    const pageClauses = [...clauses];
+    const pageParameters = [...parameters];
+    if (filter.cursor) {
+      pageClauses.push(
+        "(started_at < ? OR (started_at = ? AND id < ?))",
+      );
+      pageParameters.push(
+        filter.cursor.startedAt,
+        filter.cursor.startedAt,
+        filter.cursor.id,
+      );
+    }
+    const pageWhere = pageClauses.length > 0
+      ? `WHERE ${pageClauses.join(" AND ")}`
+      : "";
+    const rows = this.db
+      .prepare(
+        `SELECT id, started_at, finished_at, trigger, execution_status,
+                termination_reason, error_code,
+                (SELECT COUNT(*) FROM sign_run_chats c WHERE c.run_id = sign_runs.id)
+                  AS chat_count,
+                (SELECT COUNT(*) FROM sign_run_chats c
+                 WHERE c.run_id = sign_runs.id AND c.action_status = 'success')
+                  AS successful_chats,
+                (SELECT COUNT(*) FROM sign_run_chats c
+                 WHERE c.run_id = sign_runs.id AND c.action_status = 'failed')
+                  AS failed_chats
+         FROM sign_runs ${pageWhere}
+         ORDER BY started_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(...pageParameters, limit + 1) as PageRunRow[];
+    const hasMore = rows.length > limit;
+    const selectedRows = rows.slice(0, limit);
+    const lastRun = selectedRows.at(-1);
+
+    return {
+      runs: selectedRows.map((run) => ({
+        id: run.id,
+        startedAt: run.started_at,
+        finishedAt: run.finished_at,
+        trigger: run.trigger,
+        executionStatus: run.execution_status,
+        terminationReason: run.termination_reason,
+        errorCode: run.error_code,
+        chatCount: run.chat_count,
+        successfulChats: run.successful_chats,
+        failedChats: run.failed_chats,
+      })),
+      total: totalRow.total,
+      nextCursor:
+        hasMore && lastRun
+          ? { startedAt: lastRun.started_at, id: lastRun.id }
+          : null,
+    };
+  }
+
+  getDailyStats(filter: DailyHistoryStatFilter = {}): DailyHistoryStat[] {
+    const timezone =
+      filter.timezone ??
+      process.env.TZ ??
+      Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const joinParameters: string[] = [];
+    const conditions: string[] = [];
+    const parameters: string[] = [];
+    let chatJoin = "";
+
+    if (filter.chatId) {
+      chatJoin = " AND c.chat_id = ?";
+      joinParameters.push(filter.chatId);
+      conditions.push(
+        "EXISTS (SELECT 1 FROM sign_run_chats selected WHERE selected.run_id = r.id AND selected.chat_id = ?)",
+      );
+      parameters.push(filter.chatId);
+    }
+    if (filter.from) {
+      conditions.push("r.started_at >= ?");
+      parameters.push(toIsoString(filter.from));
+    }
+    if (filter.to) {
+      conditions.push("r.started_at < ?");
+      parameters.push(toIsoString(filter.to));
+    }
+
+    const where = conditions.length > 0
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+    const rows = this.db
+      .prepare(
+        `SELECT r.id AS run_id, r.started_at, r.execution_status,
+                r.termination_reason,
+                c.id AS chat_run_id, c.action_status,
+                a.id AS action_id, a.result_status
+         FROM sign_runs r
+         LEFT JOIN sign_run_chats c ON c.run_id = r.id${chatJoin}
+         LEFT JOIN sign_run_actions a ON a.chat_run_id = c.id
+         ${where}
+         ORDER BY r.started_at, r.id, c.position, a.position`,
+      )
+      .all(...joinParameters, ...parameters) as DailyStatRow[];
+    const byDate = new Map<string, DailyStatAccumulator>();
+
+    for (const row of rows) {
+      const date = formatLocalDateString(new Date(row.started_at), timezone);
+      let stat = byDate.get(date);
+      if (!stat) {
+        stat = {
+          date,
+          totalRuns: 0,
+          successfulRuns: 0,
+          partialRuns: 0,
+          failedRuns: 0,
+          cancelledRuns: 0,
+          interruptedRuns: 0,
+          successfulChats: 0,
+          failedChats: 0,
+          successfulActions: 0,
+          failedActions: 0,
+          runsSeen: new Set(),
+          chatsSeen: new Set(),
+          actionsSeen: new Set(),
+        };
+        byDate.set(date, stat);
+      }
+
+      if (!stat.runsSeen.has(row.run_id)) {
+        stat.runsSeen.add(row.run_id);
+        stat.totalRuns += 1;
+        if (row.termination_reason === "cancelled") {
+          stat.cancelledRuns += 1;
+        } else if (row.termination_reason === "interrupted") {
+          stat.interruptedRuns += 1;
+        } else if (row.execution_status === "success") {
+          stat.successfulRuns += 1;
+        } else if (row.execution_status === "partial") {
+          stat.partialRuns += 1;
+        } else if (row.execution_status === "failed") {
+          stat.failedRuns += 1;
+        }
+      }
+      if (row.chat_run_id !== null && !stat.chatsSeen.has(row.chat_run_id)) {
+        stat.chatsSeen.add(row.chat_run_id);
+        if (row.action_status === "success") stat.successfulChats += 1;
+        if (row.action_status === "failed") stat.failedChats += 1;
+      }
+      if (row.action_id !== null && !stat.actionsSeen.has(row.action_id)) {
+        stat.actionsSeen.add(row.action_id);
+        if (row.result_status === "success") stat.successfulActions += 1;
+        if (row.result_status === "failed") stat.failedActions += 1;
+      }
+    }
+
+    return [...byDate.values()]
+      .sort((left, right) => left.date.localeCompare(right.date))
+      .map(({ runsSeen: _runs, chatsSeen: _chats, actionsSeen: _actions, ...stat }) => stat);
+  }
+
+  recoverInterruptedRuns(at: Date): number {
+    const recovered = this.db
+      .prepare(
+        "UPDATE sign_runs " +
+          "SET finished_at = ?, execution_status = 'failed', " +
+          "termination_reason = 'interrupted', error_code = 'PROCESS_INTERRUPTED' " +
+          "WHERE execution_status = 'running' AND termination_reason IS NULL",
+      )
+      .run(toIsoString(at));
+    return recovered.changes;
+  }
+
+  private readHistoryChat(chat: ChatRow): SignHistoryChat {
+    const actions = this.db
+      .prepare(
+        `SELECT position, type, result_status, started_at, finished_at, error_code
+         FROM sign_run_actions WHERE chat_run_id = ? ORDER BY position`,
+      )
+      .all(chat.id) as ActionRow[];
+    const replies = this.db
+      .prepare(
+        `SELECT sent_message_id, message_id, received_at, sender_id,
+                sender_name, sender_type, reply_to_message_id, relation, text
+         FROM sign_run_replies WHERE chat_run_id = ? ORDER BY received_at`,
+      )
+      .all(chat.id) as ReplyRow[];
+    return {
+      chatId: chat.chat_id,
+      chatName: chat.chat_name,
+      position: chat.position,
+      startedAt: chat.started_at,
+      finishedAt: chat.finished_at,
+      actionStatus: chat.action_status,
+      confirmationStatus: chat.confirmation_status,
+      error: chat.error,
+      actions: actions.map((action) => ({
+        position: action.position,
+        type: action.type,
+        resultStatus: action.result_status,
+        startedAt: action.started_at,
+        finishedAt: action.finished_at,
+        errorCode: action.error_code,
+      })),
+      replies: replies.map((reply) => ({
+        sentMessageId: reply.sent_message_id,
+        messageId: reply.message_id,
+        receivedAt: reply.received_at,
+        senderId: reply.sender_id,
+        senderName: reply.sender_name,
+        senderType: reply.sender_type,
+        replyToMessageId: reply.reply_to_message_id,
+        relation: reply.relation,
+        text: reply.text,
+      })),
+    };
+  }
+
+  clearHistory(): void {
+    this.db.prepare("DELETE FROM sign_runs").run();
+  }
+
+  resetCheckpoint(): void {
+    this.db
+      .prepare(
+        "UPDATE sign_state SET last_signed_date = NULL, last_signed_at = NULL WHERE singleton = 1",
+      )
+      .run();
   }
 
   close(): void {
