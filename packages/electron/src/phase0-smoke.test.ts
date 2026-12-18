@@ -177,6 +177,10 @@ describe("Electron Phase 0", () => {
     expect(result.chatName).toBe("history fixture");
     expect(result.replyText).toBe("签到成功");
     expect(result.successfulActions).toBe(1);
+    expect(result.detailRendered).toBe(true);
+    expect(result.chartSeriesCount).toBe(2);
+    expect(result.chartHasPoints).toBe(true);
+    expect(result.chart30DaysHasPoints).toBe(true);
     expect(result.afterClear).toBe(0);
     expect(result.statsAfterClear).toBe(0);
   }, 30_000);
@@ -687,7 +691,7 @@ async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPh
   }
 }
 
-async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; afterClear: number; statsAfterClear: number }> {
+async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -695,6 +699,17 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; c
   });
   try {
     const expression = `new Promise(async resolve => {
+      const waitFor = async selector => { for (let tries = 0; tries < 100; tries++) { const element = document.querySelector(selector); if (element) return element; await new Promise(done => setTimeout(done, 25)); } return null; };
+      const summary = await waitFor('.history-run-summary');
+      summary?.click();
+      await new Promise(done => setTimeout(done, 50));
+      const detailRendered = document.body.innerText.includes('签到成功');
+      const chart = await waitFor('.action-chart svg polyline');
+      const chartSeriesCount = document.querySelectorAll('.action-chart svg polyline').length;
+      const chartHasPoints = Boolean(chart?.getAttribute('points'));
+      document.querySelector('.stats-filters button:nth-child(2)')?.click();
+      await new Promise(done => setTimeout(done, 80));
+      const chart30DaysHasPoints = Boolean(document.querySelector('.action-chart svg polyline')?.getAttribute('points'));
       const page = await window.tsSigner.listHistory({ limit: 1, chatId: '-100800' });
       const detail = await window.tsSigner.getHistoryRun(page.runs[0].id);
       const stats = await window.tsSigner.getDailyStats({ from: '2026-12-18T00:00:00.000Z', to: '2026-12-19T00:00:00.000Z', timezone: 'UTC' });
@@ -702,7 +717,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; c
       const afterClear = await window.tsSigner.listHistory({});
       const statsAfterClear = await window.tsSigner.getDailyStats({ timezone: 'UTC' });
       await window.tsSigner.resetCheckpoint();
-      resolve({ total: page.total, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length });
+      resolve({ total: page.total, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length });
     })`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("History query flow timed out")), 10_000);
@@ -715,7 +730,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; c
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; afterClear: number; statsAfterClear: number }>;
+    }) as Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number }>;
   } finally {
     socket.close();
   }

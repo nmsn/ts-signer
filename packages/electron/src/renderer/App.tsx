@@ -400,7 +400,7 @@ export function App() {
         <div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-50).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{JSON.stringify(item.event)}</code></div>)}</div>
       </section>
       <section className="history-panel" aria-label="历史与统计">
-        <div className="section-heading"><div><span className="eyebrow">HISTORY</span><h2>签到历史</h2></div><div className="history-maintenance"><button type="button" onClick={() => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); }); }}>清空历史</button><button type="button" onClick={() => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); }}>重置检查点</button></div></div>
+        <div className="section-heading"><div><span className="eyebrow">HISTORY</span><h2>签到历史</h2></div><div className="history-maintenance"><button type="button" onClick={() => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); void loadStats(); }); }}>清空历史</button><button type="button" onClick={() => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); }}>重置检查点</button></div></div>
         <p className="dialog-count">共 {historyPage?.total ?? 0} 轮运行</p>
         <div className="history-list">
           {historyPage?.runs.map((run) => <article className="history-run" key={run.id}>
