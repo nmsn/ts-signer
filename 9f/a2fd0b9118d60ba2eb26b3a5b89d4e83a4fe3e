@@ -1,0 +1,28 @@
+packages/core/src/store.ts
+  s_9bbb24ba12df79::t_12d199f38b6496 7,31-45,55,65-66,70-135,138,151-156,165-174,189-214,243-249,273,275,286,288-297,302-323,327,329-334,337-338,398-443,487,494,531-547,589-590,592-598,608,620-621,640-642,647-935
+  s_9bbb24ba12df79::t_e9d7cc0c3f7dec 936
+packages/core/src/signer.ts
+  s_9bbb24ba12df79::t_12d199f38b6496 2,5,50-53,68,70-73,77-117,119-128,134,140,153-154,157-171,179-185,198-199,201-219,223-230,232-238,243-249,251-273,277-278,281-283,286,293-297,304,334,338,340,361-367,371-377,379-386,390-396,399,402-410,412-416,423-428,433-434,436-442,446-460,462,464,466-471
+packages/core/src/signer.test.ts
+  s_9bbb24ba12df79::t_12d199f38b6496 80,112-130,286,315-392
+packages/core/src/history.test.ts
+  s_9bbb24ba12df79::t_12d199f38b6496 1-517
+packages/core/test/fixtures/history-v1.sql
+  s_9bbb24ba12df79::t_12d199f38b6496 1-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fa2fd0b9118d60ba2eb26b3a5b89d4e83a4fe3e",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
