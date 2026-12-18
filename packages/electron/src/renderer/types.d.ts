@@ -6,6 +6,10 @@ import type {
   AuthEvent,
   AuthPromptInput,
   TelegramCredentialsInput,
+  VersionedConfig,
+  ConfigUpdateInput,
+  DialogPageInput,
+  DialogPageResult,
 } from "../shared/workspace.js";
 
 declare global {
@@ -20,6 +24,9 @@ declare global {
       submitAuth(input: AuthPromptInput): Promise<void>;
       cancelAuth(authId: string): Promise<void>;
       onAuthEvent(listener: (event: AuthEvent) => void): () => void;
+      getConfig(): Promise<VersionedConfig>;
+      updateConfig(input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }>;
+      listDialogs(filter: DialogPageInput): Promise<DialogPageResult>;
     };
   }
 }

@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { WorkspaceService } from "./workspace.js";
 import { IpcError, type IpcResult } from "../shared/ipc.js";
 import { AuthSessionManager } from "./auth-session.js";
+import type { DialogPageFilter } from "@ts-signer/core";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -62,6 +63,27 @@ function registerIpcHandlers(): void {
   handleIpc("settings:get", () => workspace.getSettings());
 
   handleIpc("accounts:list", () => workspace.listProfiles());
+
+  handleIpc("config:get", () => workspace.getConfig());
+
+  handleIpc("config:update", (input: unknown) => {
+    if (!input || typeof input !== "object") throw new IpcError("INVALID_ARGUMENT", "Configuration update is required.");
+    const value = input as { expectedRevision?: unknown; config?: unknown };
+    if (!(value.expectedRevision === null || typeof value.expectedRevision === "string") || !value.config || typeof value.config !== "object") {
+      throw new IpcError("INVALID_ARGUMENT", "Configuration update is invalid.");
+    }
+    return workspace.updateConfig({ expectedRevision: value.expectedRevision, config: value.config });
+  });
+
+  handleIpc("dialogs:list", (input: unknown) => {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new IpcError("INVALID_ARGUMENT", "Dialog page filter is required.");
+    const filter = input as { limit?: unknown; search?: unknown; cursor?: unknown };
+    if (filter.limit !== undefined && (!Number.isInteger(filter.limit) || Number(filter.limit) < 1 || Number(filter.limit) > 100)) {
+      throw new IpcError("INVALID_ARGUMENT", "Dialog page limit must be between 1 and 100.");
+    }
+    if (filter.search !== undefined && typeof filter.search !== "string") throw new IpcError("INVALID_ARGUMENT", "Dialog search must be text.");
+    return workspace.listDialogs(filter as import("@ts-signer/core").DialogPageFilter);
+  });
 
   handleIpc("accounts:create", (name: unknown) => {
     if (typeof name !== "string") {
@@ -212,6 +234,21 @@ app.whenReady().then(async () => {
   workspace = new WorkspaceService({
     userDataPath: app.getPath("userData"),
     defaultWorkdir: resolveWorkdir(process.env.TS_SIGNER_WORKDIR),
+    ...(process.env.TS_SIGNER_SMOKE_FAKE_DIALOGS === "1" ? { dialogPageProvider: async (_workdir, filter: DialogPageFilter) => {
+      const all = Array.from({ length: 500 }, (_, index) => ({
+        id: -100000 - index,
+        name: `测试群组 ${String(index + 1).padStart(3, "0")}`,
+        type: "group" as const,
+      })).filter((dialog) => !filter.search || `${dialog.name} ${dialog.id}`.toLocaleLowerCase().includes(filter.search.toLocaleLowerCase()));
+      const limit = filter.limit ?? 50;
+      const offset = filter.cursor?.offsetId ?? 0;
+      const dialogs = all.slice(offset, offset + limit);
+      const nextOffset = offset + dialogs.length;
+      return {
+        dialogs,
+        nextCursor: nextOffset < all.length ? { offsetDate: "2026-12-18T00:00:00.000Z", offsetId: nextOffset, peerId: -100000 - nextOffset } : null,
+      };
+    } } : {}),
   });
   authSessions = new AuthSessionManager(async (credentials, callbacks) => {
     const workdir = workspace.getSettings().activeWorkdir;

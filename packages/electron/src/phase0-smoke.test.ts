@@ -101,6 +101,26 @@ describe("Electron Phase 0", () => {
     expect(events.at(-1)).toMatchObject({ type: "auth-finished", user: { id: 42, firstName: "Smoke User" } });
   }, 30_000);
 
+  it("pages, searches, and saves versioned config through the renderer preload bridge", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-config-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-config-data-");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_DIALOGS: "1" },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callConfigDialogFlow(target.webSocketDebuggerUrl);
+    expect(result.firstCount).toBe(100);
+    expect(result.secondFirst).toBe("测试群组 101");
+    expect(result.searchResult).toEqual(["测试群组 499"]);
+    expect(result.staleRejected).toBe(true);
+    expect(result.savedChatName).toBe("测试群组 001");
+  }, 30_000);
+
   it("starts the electron-vite development server with a live preload bridge", async () => {
     const appInfo = await launchDevelopmentSmoke();
 
@@ -533,6 +553,41 @@ async function callAuthFlow(webSocketUrl: string): Promise<Array<{ type: string;
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     });
+  } finally {
+    socket.close();
+  }
+}
+
+async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async resolve => {
+      const initial = await window.tsSigner.getConfig();
+      const first = await window.tsSigner.listDialogs({ limit: 100 });
+      const second = await window.tsSigner.listDialogs({ limit: 100, cursor: first.nextCursor });
+      const search = await window.tsSigner.listDialogs({ limit: 100, search: '测试群组 499' });
+      const config = { ...initial.config, chats: [{ chat_id: first.dialogs[0].id, name: first.dialogs[0].name, enabled: true, delete_after: null, action_interval: 1, actions: [{ type: 'send_text', text: 'hello' }] }] };
+      const saved = await window.tsSigner.updateConfig({ expectedRevision: initial.revision, config });
+      let staleRejected = false;
+      try { await window.tsSigner.updateConfig({ expectedRevision: initial.revision, config }); } catch { staleRejected = true; }
+      resolve({ firstCount: first.dialogs.length, secondFirst: second.dialogs[0].name, searchResult: search.dialogs.map(dialog => dialog.name), staleRejected, savedChatName: saved.config.chats[0].name });
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Config and dialog flow timed out")), 10_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string }>;
   } finally {
     socket.close();
   }

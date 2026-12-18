@@ -8,14 +8,23 @@ import type {
   AuthEvent,
   AuthPromptInput,
   TelegramCredentialsInput,
+  VersionedConfig,
+  ConfigUpdateInput,
+  DialogPageInput,
+  DialogPageResult,
 } from "../shared/workspace.js";
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   const response = (await ipcRenderer.invoke(channel, ...args)) as IpcResult<T>;
   if (!response.ok) {
-    throw Object.assign(new Error(response.error.message), {
-      code: response.error.code,
+    const error = new Error(`[${response.error.code}] ${response.error.message}`);
+    error.name = response.error.code;
+    Object.defineProperty(error, "code", {
+      value: response.error.code,
+      enumerable: true,
+      configurable: true,
     });
+    throw error;
   }
   return response.value;
 }
@@ -37,6 +46,9 @@ const tsSignerApi = {
     ipcRenderer.on("auth:event", handler);
     return () => ipcRenderer.removeListener("auth:event", handler);
   },
+  getConfig: (): Promise<VersionedConfig> => invoke("config:get"),
+  updateConfig: (input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }> => invoke("config:update", input),
+  listDialogs: (filter: DialogPageInput): Promise<DialogPageResult> => invoke("dialogs:list", filter),
 };
 
 contextBridge.exposeInMainWorld("tsSigner", tsSignerApi);

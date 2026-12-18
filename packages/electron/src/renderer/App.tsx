@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { DesktopSettings } from "../shared/workspace.js";
-import type { AuthEvent, AuthPromptEvent } from "../shared/workspace.js";
+import type { AuthEvent, AuthPromptEvent, DialogPageResult } from "../shared/workspace.js";
+import type { SignerConfig, DialogSummary } from "@ts-signer/core";
 
 export function App() {
   const [appInfo, setAppInfo] = useState<AppInfo>();
@@ -15,6 +16,13 @@ export function App() {
   const [authId, setAuthId] = useState<string>();
   const [authPrompt, setAuthPrompt] = useState<AuthPromptEvent>();
   const [authStatus, setAuthStatus] = useState<string>();
+  const [config, setConfig] = useState<SignerConfig>();
+  const [configRevision, setConfigRevision] = useState<string | null>(null);
+  const [dialogs, setDialogs] = useState<DialogSummary[]>([]);
+  const [dialogCursor, setDialogCursor] = useState<DialogPageResult["nextCursor"]>(null);
+  const [dialogSearch, setDialogSearch] = useState("");
+  const [dialogsLoaded, setDialogsLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const unsubscribeAuth = window.tsSigner.onAuthEvent((event: AuthEvent) => {
@@ -51,8 +59,19 @@ export function App() {
       .catch((loadError: unknown) => {
         setError(loadError instanceof Error ? loadError.message : String(loadError));
       });
+    void reloadConfig();
     return unsubscribeAuth;
   }, []);
+
+  async function reloadConfig() {
+    try {
+      const result = await window.tsSigner.getConfig();
+      setConfig(result.config);
+      setConfigRevision(result.revision);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
 
   async function changeProfile(name: string) {
     try {
@@ -63,6 +82,10 @@ export function App() {
         activeWorkdir: snapshot.activeWorkdir,
       });
       setProfiles(snapshot.profiles);
+      await reloadConfig();
+      setDialogs([]);
+      setDialogCursor(null);
+      setDialogsLoaded(false);
       if (authId) void window.tsSigner.cancelAuth(authId);
       setAuthId(undefined);
       setAuthPrompt(undefined);
@@ -80,6 +103,10 @@ export function App() {
         activeWorkdir: snapshot.activeWorkdir,
       });
       setProfiles(snapshot.profiles);
+      await reloadConfig();
+      setDialogs([]);
+      setDialogCursor(null);
+      setDialogsLoaded(false);
       setNewProfileName("");
       setError(undefined);
     } catch (loadError) {
@@ -107,6 +134,51 @@ export function App() {
       setAuthPrompt(undefined);
     } catch (submitError) {
       setAuthStatus(submitError instanceof Error ? submitError.message : String(submitError));
+    }
+  }
+
+  async function loadDialogs(search = dialogSearch, cursor?: DialogPageResult["nextCursor"]) {
+    setBusy(true);
+    try {
+      const page = await window.tsSigner.listDialogs({ limit: 100, search, ...(cursor ? { cursor } : {}) });
+      setDialogs((current) => cursor ? [...current, ...page.dialogs] : page.dialogs);
+      setDialogCursor(page.nextCursor);
+      setDialogsLoaded(true);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleDialog(dialog: DialogSummary, checked: boolean) {
+    if (!config) return;
+    const selected = new Set(config.chats.map((chat) => String(chat.chat_id)));
+    if (checked) selected.add(String(dialog.id));
+    else selected.delete(String(dialog.id));
+    const existingById = new Map(config.chats.map((chat) => [String(chat.chat_id), chat]));
+    const nextChats = config.chats.filter((chat) => selected.has(String(chat.chat_id)));
+    for (const candidate of dialogs) {
+      const key = String(candidate.id);
+      if (selected.has(key) && !existingById.has(key)) {
+        nextChats.push({ chat_id: candidate.id, name: candidate.name, enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] });
+      }
+    }
+    setConfig({ ...config, chats: nextChats });
+  }
+
+  async function saveConfig() {
+    if (!config) return;
+    setBusy(true);
+    try {
+      const saved = await window.tsSigner.updateConfig({ expectedRevision: configRevision, config });
+      setConfig(saved.config);
+      setConfigRevision(saved.revision);
+      setError(undefined);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -178,6 +250,30 @@ export function App() {
             <span className="loading">连接本地运行时…</span>
           )}
         </div>
+      </section>
+      <section className="group-panel" aria-label="群组配置">
+        <div className="section-heading">
+          <div><span className="eyebrow">CONFIGURATION</span><h2>群组与签到计划</h2></div>
+          <button type="button" disabled={!config || busy} onClick={() => void saveConfig()}>保存配置</button>
+        </div>
+        {config && <div className="config-fields">
+          <label>签到时间 / Cron<input aria-label="签到时间" value={config.sign_at} onChange={(event) => setConfig({ ...config, sign_at: event.target.value })} /></label>
+          <label>时区<input aria-label="时区" value={config.timezone ?? ""} placeholder="系统时区" onChange={(event) => setConfig({ ...config, timezone: event.target.value || undefined })} /></label>
+        </div>}
+        <form className="dialog-search" onSubmit={(event) => { event.preventDefault(); void loadDialogs(dialogSearch); }}>
+          <input aria-label="搜索群组" value={dialogSearch} onChange={(event) => setDialogSearch(event.target.value)} placeholder="按名称、ID 或用户名搜索 Telegram 对话" />
+          <button type="submit" disabled={busy}>搜索对话</button>
+          {!dialogsLoaded && <button type="button" disabled={busy} onClick={() => void loadDialogs("")}>加载群组</button>}
+        </form>
+        <p className="dialog-count">已加载 {dialogs.length} 项{dialogCursor ? " · 还有更多" : ""} · 已选择 {config?.chats.length ?? 0} 个群组</p>
+        <div className="dialog-list" role="list" aria-label="Telegram 对话列表">
+          {dialogs.map((dialog) => <label className="dialog-row" key={dialog.id}>
+            <input type="checkbox" checked={Boolean(config?.chats.some((chat) => String(chat.chat_id) === String(dialog.id)))} onChange={(event) => toggleDialog(dialog, event.target.checked)} />
+            <span className="dialog-name">{dialog.name}</span><span className="dialog-meta">{dialog.type} · {dialog.username ? `@${dialog.username}` : dialog.id}</span>
+          </label>)}
+          {dialogsLoaded && dialogs.length === 0 && <p className="empty-state">没有匹配的对话。</p>}
+        </div>
+        {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
       </section>
     </main>
   );

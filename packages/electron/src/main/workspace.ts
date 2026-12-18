@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import {
   listAccountProfiles,
   createAccountProfile,
@@ -7,6 +8,15 @@ import {
   resolveAccountWorkdir,
   resolveWorkdir,
   type AccountProfile,
+  loadConfig,
+  saveConfig,
+  signerConfigSchema,
+  parseSignAt,
+  type SignerConfig,
+  createTelegramClient,
+  listDialogPage,
+  type DialogPage,
+  type DialogPageFilter,
 } from "@ts-signer/core";
 import type {
   DesktopSettings,
@@ -31,10 +41,16 @@ type WorkspaceSettings = {
 export class WorkspaceService {
   private readonly settingsPath: string;
   private settings: Required<WorkspaceSettings>;
+  private readonly dialogPageProvider: (workdir: string, filter: DialogPageFilter) => Promise<DialogPage>;
 
-  constructor(options: { userDataPath: string; defaultWorkdir?: string }) {
+  constructor(options: {
+    userDataPath: string;
+    defaultWorkdir?: string;
+    dialogPageProvider?: (workdir: string, filter: DialogPageFilter) => Promise<DialogPage>;
+  }) {
     this.settingsPath = path.join(options.userDataPath, "settings.json");
     this.settings = this.readSettings(options.defaultWorkdir);
+    this.dialogPageProvider = options.dialogPageProvider ?? loadTelegramDialogs;
     this.persistSettings();
   }
 
@@ -62,6 +78,45 @@ export class WorkspaceService {
 
   listProfiles(): AccountProfile[] {
     return this.getSnapshot().profiles;
+  }
+
+  getConfig(): { config: SignerConfig; revision: string | null } {
+    const workdir = this.getSettings().activeWorkdir;
+    const configPath = path.join(workdir, "config.json");
+    if (!fs.existsSync(configPath)) {
+      return {
+        config: { version: 2, sign_at: "0 8 * * *", random_seconds: 0, sign_interval: 1, chats: [] },
+        revision: null,
+      };
+    }
+    try {
+      const content = fs.readFileSync(configPath);
+      return { config: loadConfig(workdir), revision: revisionOf(content) };
+    } catch (error) {
+      throw new WorkspaceError("CONFIG_INVALID", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  updateConfig(input: { expectedRevision: string | null; config: unknown }): { config: SignerConfig; revision: string } {
+    const current = this.getConfig();
+    if (input.expectedRevision !== current.revision) {
+      throw new WorkspaceError("CONFIG_REVISION_CONFLICT", "Configuration changed. Reload it before saving.");
+    }
+    let config: SignerConfig;
+    try {
+      config = signerConfigSchema.parse(input.config);
+    } catch (error) {
+      throw new WorkspaceError("CONFIG_INVALID", error instanceof Error ? error.message : String(error));
+    }
+    config = { ...config, sign_at: parseSignAt(config.sign_at) };
+    const workdir = this.getSettings().activeWorkdir;
+    saveConfig(workdir, config);
+    const content = fs.readFileSync(path.join(workdir, "config.json"));
+    return { config: loadConfig(workdir), revision: revisionOf(content) };
+  }
+
+  listDialogs(filter: DialogPageFilter): Promise<DialogPage> {
+    return this.dialogPageProvider(this.getSettings().activeWorkdir, filter);
   }
 
   createProfile(name: string): WorkspaceSnapshot {
@@ -147,5 +202,19 @@ export class WorkspaceService {
     );
     fs.renameSync(temporaryPath, this.settingsPath);
     if (process.platform !== "win32") fs.chmodSync(this.settingsPath, 0o600);
+  }
+}
+
+function revisionOf(content: Buffer): string {
+  return createHash("sha256").update(content).digest("hex");
+}
+
+async function loadTelegramDialogs(workdir: string, filter: DialogPageFilter): Promise<DialogPage> {
+  const client = createTelegramClient(workdir);
+  try {
+    await client.start();
+    return await listDialogPage(client, filter);
+  } finally {
+    await client.destroy();
   }
 }

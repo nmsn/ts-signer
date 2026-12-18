@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceService } from "./workspace.js";
 
 const directories: string[] = [];
@@ -78,5 +78,37 @@ describe("WorkspaceService", () => {
     expect(() => workspace.createProfile("personal")).toThrowError(
       expect.objectContaining({ code: "PROFILE_ALREADY_EXISTS" }),
     );
+  });
+
+  it("reads and saves a versioned config while rejecting stale edits", () => {
+    const userDataPath = tempDirectory();
+    const workdir = tempDirectory();
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: workdir });
+    const initial = workspace.getConfig();
+    expect(initial.config.chats).toEqual([]);
+    expect(initial.revision).toBeNull();
+
+    const saved = workspace.updateConfig({
+      expectedRevision: null,
+      config: { ...initial.config, chats: [{ chat_id: -1001, enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] }] },
+    });
+    expect(saved.config.chats[0].actions).toEqual([{ type: "send_text", text: "签到" }]);
+    expect(saved.revision).toBeTruthy();
+    expect(() => workspace.updateConfig({ expectedRevision: null, config: saved.config })).toThrowError(
+      expect.objectContaining({ code: "CONFIG_REVISION_CONFLICT" }),
+    );
+  });
+
+  it("requests the next dialog page for the active profile", async () => {
+    const userDataPath = tempDirectory();
+    const baseWorkdir = tempDirectory();
+    const dialogPageProvider = vi.fn(async () => ({ dialogs: [], nextCursor: null }));
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: baseWorkdir, dialogPageProvider });
+    workspace.createProfile("personal");
+    const filter = { limit: 100, search: "alpha", cursor: { offsetDate: "2026-12-18T00:00:00.000Z", offsetId: 5, peerId: 42 } };
+
+    await workspace.listDialogs(filter);
+
+    expect(dialogPageProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"), filter);
   });
 });

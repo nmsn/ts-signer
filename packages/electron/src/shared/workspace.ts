@@ -1,4 +1,4 @@
-import type { AccountProfile } from "@ts-signer/core";
+import type { AccountProfile, DialogPage, DialogPageFilter, SignerConfig } from "@ts-signer/core";
 
 export type DesktopSettings = {
   baseWorkdir: string;
@@ -28,3 +28,7 @@ export type AuthEvent =
   | { type: "auth-failed"; authId: string; message: string }
   | { type: "auth-cancelled"; authId: string };
 export type AuthPromptInput = { authId: string; requestId: number; value: string };
+export type VersionedConfig = { config: SignerConfig; revision: string | null };
+export type ConfigUpdateInput = { expectedRevision: string | null; config: SignerConfig };
+export type DialogPageInput = DialogPageFilter;
+export type DialogPageResult = DialogPage;
