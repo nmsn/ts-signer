@@ -1,0 +1,24 @@
+packages/core/src/scheduler.ts
+  s_9bbb24ba12df79::t_878b3440a8e0dd 38-39
+packages/core/src/schedule.test.ts
+  s_9bbb24ba12df79::t_b60001957ccf7e 64-82
+  s_9bbb24ba12df79::t_e89d0ce2a142bb 57-63,83
+packages/core/src/schedule.ts
+  s_9bbb24ba12df79::t_48d9df3a3f8be9 8-18,25-26,39,47,55,64,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f81141f95f56999bca93eecaa40b6b7c2186b59",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "zcode/GLM-5.4"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
