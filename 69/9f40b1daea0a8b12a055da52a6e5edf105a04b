@@ -1,0 +1,31 @@
+packages/core/src/history.test.ts
+  s_9bbb24ba12df79::t_44a7e918342c73 641-691
+packages/core/src/store.ts
+  s_9bbb24ba12df79::t_93306bfa351a1b 168-173,179,647-652,680,1010-1020
+  s_9bbb24ba12df79::t_8c610e8d123bd9 1021-1022
+packages/core/src/signer.ts
+  s_9bbb24ba12df79::t_93306bfa351a1b 150-151,197-198,205-207,210-214,473-474
+packages/core/src/signer.test.ts
+  s_9bbb24ba12df79::t_44a7e918342c73 339-378
+packages/core/src/runtime.ts
+  s_9bbb24ba12df79::t_93306bfa351a1b 173-192,195-197,199-201,467-468,482-483
+  s_9bbb24ba12df79::t_739ae1b996f449 172
+packages/core/src/runtime.test.ts
+  s_9bbb24ba12df79::t_44a7e918342c73 338-420
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "699f40b1daea0a8b12a055da52a6e5edf105a04b",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
