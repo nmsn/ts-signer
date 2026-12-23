@@ -2,7 +2,7 @@
 
 2026-12-17 复审并启动。Phase 0 已在本机完成。
 
-[CLI v1 设计](./2026-10-14-ts-signer-design.md) · [SQLite 历史设计](./2026-11-17-sqlite-sign-history-design.md) · [已选定的 Linear 风格原型](../../../packages/electron/design/ui.html)
+[CLI v1 设计](./2026-10-14-ts-signer-design.md) · [SQLite 历史设计](./2026-11-17-sqlite-sign-history-design.md) · [已选定的 Linear 风格原型](../../../packages/electron/design/ui.html) · [试用观察与下阶段规划](../plans/2026-12-23-trial-observation-and-next-phase.md)
 
 ## 1. 项目基线与首版范围
 
