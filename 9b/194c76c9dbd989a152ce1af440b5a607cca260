@@ -1,0 +1,22 @@
+packages/core/src/history.test.ts
+  s_9bbb24ba12df79::t_695b36637176f2 573-602
+packages/core/src/store.ts
+  s_9bbb24ba12df79::t_8063c4a5cfd1be 302-304,323-333
+  s_9bbb24ba12df79::t_d12a4aca6e432d 334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9b194c76c9dbd989a152ce1af440b5a607cca260",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
