@@ -238,6 +238,7 @@ describe("Electron Phase 0", () => {
     expect(result.latestEventSequence).toBeGreaterThan(0);
     expect(result.recoveredEvents).toBeGreaterThan(0);
     expect(result.recoveredTypes).toContain("run-started");
+    expect(result.logText).toContain("开始运行");
   }, 30_000);
 
   it("queries history and daily action stats, then clears history and resets checkpoint independently", async () => {
@@ -911,7 +912,7 @@ async function callVirtualListFlow(webSocketUrl: string): Promise<{ renderedAtTo
   }
 }
 
-async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[] }> {
+async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[]; logText: string }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -926,7 +927,9 @@ async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPh
       const wrong = await window.tsSigner.cancelRun(run.runId + 1);
       const cancelled = await window.tsSigner.cancelRun(run.runId);
       const restored = await window.tsSigner.getRuntimeStatus();
-      resolve({ initialPhase: initial.status.phase, startedPhase: started.status.phase, runId: run.runId, wrongRunCancelled: wrong.cancelled, runCancelled: cancelled.cancelled, latestEventSequence: restored.latestEventSequence, recoveredEvents: restored.events.length, recoveredTypes: restored.events.map(item => item.event.type) });
+      await new Promise(done => setTimeout(done, 150));
+      const logText = document.querySelector('.runtime-log')?.textContent ?? '';
+      resolve({ initialPhase: initial.status.phase, startedPhase: started.status.phase, runId: run.runId, wrongRunCancelled: wrong.cancelled, runCancelled: cancelled.cancelled, latestEventSequence: restored.latestEventSequence, recoveredEvents: restored.events.length, recoveredTypes: restored.events.map(item => item.event.type), logText });
     })`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Runtime control flow timed out")), 10_000);
@@ -939,7 +942,7 @@ async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPh
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[] }>;
+    }) as Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[]; logText: string }>;
   } finally {
     socket.close();
   }

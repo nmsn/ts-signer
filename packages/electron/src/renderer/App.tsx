@@ -535,7 +535,7 @@ export function App() {
           {runtimeSnapshot?.status.activeRun && <button type="button" onClick={() => void window.tsSigner.cancelRun(runtimeSnapshot.status.activeRun!.runId)}>取消当前轮次</button>}
         </div>
         <p className="runtime-summary">下一次运行：{runtimeSnapshot?.status.nextRunAt ? new Date(runtimeSnapshot.status.nextRunAt).toLocaleString() : "未计划"} · 进度：{runtimeSnapshot?.status.activeRun ? `${runtimeSnapshot.status.activeRun.completedChats}/${runtimeSnapshot.status.activeRun.totalChats}` : "空闲"} · 最近事件 #{runtimeSnapshot?.latestEventSequence ?? 0}</p>
-        <div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-50).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{JSON.stringify(item.event)}</code></div>)}</div>
+        <div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-50).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{describeRuntimeEvent(item.event)}</code></div>)}</div>
       </section>
       <section className="history-panel" aria-label="历史与统计">
         <div className="section-heading"><div><span className="eyebrow">HISTORY</span><h2>签到历史</h2></div><div className="history-maintenance"><button type="button" onClick={() => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); void loadStats(); }); }}>清空历史</button><button type="button" onClick={() => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); }}>重置检查点</button></div></div>
@@ -575,6 +575,44 @@ export function App() {
       <section className="settings-panel" aria-label="应用设置"><div className="section-heading"><div><span className="eyebrow">SETTINGS</span><h2>数据目录</h2></div><button type="button" onClick={() => void selectWorkdir()}>更改工作目录</button></div><code>{settings?.baseWorkdir ?? "加载中…"}</code><p>当前档案：{settings?.activeProfile ?? ""} · 历史清理和检查点重置可在历史区域分别操作。</p></section>
     </main>
   );
+}
+
+
+function describeRuntimeEvent(event: unknown): string {
+  if (!event || typeof event !== "object") return String(event);
+  const value = event as Record<string, any>;
+  switch (value.type) {
+    case "runtime-status": {
+      const status = value.status ?? {};
+      const run = status.activeRun ? ` · ${status.activeRun.completedChats}/${status.activeRun.totalChats} 群` : "";
+      return `状态 ${status.phase ?? "unknown"}${run}${status.errorCode ? ` · ${status.errorCode}` : ""}`;
+    }
+    case "run-started":
+      return `开始运行 #${value.runId}（${value.trigger === "manual" ? "手动" : "定时"}，${value.chatCount} 个群）`;
+    case "run-finished": {
+      const result = value.result ?? {};
+      const ok = (result.chats ?? []).filter((chat: { success: boolean }) => chat.success).length;
+      return `运行 #${value.runId} 结束 · ${result.success ? "成功" : "失败"} · ${ok}/${result.chats?.length ?? 0} 群成功${result.errorCode ? ` · ${result.errorCode}` : ""}`;
+    }
+    case "run-skipped":
+      return `跳过运行 · ${value.reason}${value.message ? ` · ${value.message}` : ""}`;
+    case "runtime-error":
+      return `运行错误 ${value.code} · ${value.message}`;
+    case "chat-started":
+      return `群 ${value.chatName ?? value.chatId} 开始（第 ${Number(value.position) + 1} 个）`;
+    case "chat-finished": {
+      const result = value.result ?? {};
+      return `群 ${result.chatName ?? result.chatId} ${result.success ? "完成" : "失败"}${result.error ? ` · ${result.error}` : ""}`;
+    }
+    case "action-started":
+      return `动作 ${value.action?.type === "send_text" ? "发送文本" : "点击按钮"} 开始`;
+    case "action-finished": {
+      const result = value.result ?? {};
+      return `动作 ${result.success ? "成功" : "失败"}${result.errorCode ? ` · ${result.errorCode}` : result.error ? ` · ${result.error}` : ""}`;
+    }
+    default:
+      return JSON.stringify(event);
+  }
 }
 
 function ActionChart({ stats }: { stats: DailyStatsResult }) {
