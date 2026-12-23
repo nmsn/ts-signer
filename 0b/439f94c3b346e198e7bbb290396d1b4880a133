@@ -1,0 +1,47 @@
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_6d4eb1345571c1 60,67
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_5127caae01189a 236-248,942,956,959,961,963,966,970,972,986
+  s_9bbb24ba12df79::t_5ab9c574d5fcf8 960,962,964,967,969
+  s_9bbb24ba12df79::t_5303e543bd9ceb 943-955,958,965,968,971,973-985
+  s_9bbb24ba12df79::t_586f8df5081688 195-235,249-250
+  s_9bbb24ba12df79::t_ccbb10def5a23c 957
+  s_9bbb24ba12df79::t_040e03627efde7 987-989
+  s_9bbb24ba12df79::t_be23edf4f1e68d 990-991
+packages/electron/src/main/runtime-host.test.ts
+  s_9bbb24ba12df79::t_44a7e918342c73 48-56
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_5c0f58b5a42f25 250-252
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_b04d471d8851c4 178-183
+packages/electron/src/main/runtime-host.ts
+  s_9bbb24ba12df79::t_b04d471d8851c4 16,69-70
+  s_9bbb24ba12df79::t_1aea9a9ae70a4b 71-73
+  s_9bbb24ba12df79::t_5f51abf2df6040 74
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_5c0f58b5a42f25 37,277-280,282,288-298,512,514,538
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_5127caae01189a 10,338,366,370-380,388-391,393-395,397-398
+  s_9bbb24ba12df79::t_5ab9c574d5fcf8 387
+  s_9bbb24ba12df79::t_6d4eb1345571c1 91,108-113,392
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_44a7e918342c73 221-242
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_6d4eb1345571c1 38,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0b439f94c3b346e198e7bbb290396d1b4880a133",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
