@@ -1,0 +1,22 @@
+packages/cli/src/wizard.test.ts
+  s_9bbb24ba12df79::t_d7d86a71732c06 115,120,124
+  s_9bbb24ba12df79::t_ea3fbb286f0026 97-114,116-119,121-123,125-132
+packages/cli/src/wizard.ts
+  s_9bbb24ba12df79::t_ea3fbb286f0026 327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "114ba873cb2568aa3444d7a49f0f4f103ceb4a1a",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
