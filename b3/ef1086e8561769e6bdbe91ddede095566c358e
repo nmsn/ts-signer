@@ -1,0 +1,28 @@
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_5dc0f9c79f4960 281
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_05e0103a58d755 553,599
+  s_9bbb24ba12df79::t_5dc0f9c79f4960 497,520,554,571
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_1716531ea6dd3f 192,823,839,866,880
+  s_9bbb24ba12df79::t_15b0fa0b17a889 836
+  s_9bbb24ba12df79::t_da9987b900922f 846
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_6aabaca7899b4c 161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b3ef1086e8561769e6bdbe91ddede095566c358e",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
