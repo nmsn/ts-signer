@@ -9,6 +9,7 @@ import {
 } from "electron";
 import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient, SignerRuntime } from "@ts-signer/core";
 import { resolve, relative, isAbsolute, sep, join } from "node:path";
+import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { WorkspaceService } from "./workspace.js";
 import { IpcError, type IpcResult } from "../shared/ipc.js";
@@ -76,6 +77,11 @@ function registerIpcHandlers(): void {
   });
 
   handleIpc("accounts:list", () => workspace.listProfiles());
+
+  handleIpc("accounts:logout", async () => {
+    await Promise.all([authSessions.cancelAll(), runtimeHost.reset()]);
+    return { loggedOut: await workspace.logoutProfile() };
+  });
 
   handleIpc("config:get", () => workspace.getConfig());
 
@@ -292,6 +298,12 @@ app.whenReady().then(async () => {
   workspace = new WorkspaceService({
     userDataPath: app.getPath("userData"),
     defaultWorkdir: resolveWorkdir(process.env.TS_SIGNER_WORKDIR),
+    ...(process.env.TS_SIGNER_SMOKE_FAKE_LOGOUT === "1" ? { logoutProvider: async (workdir: string) => {
+      const sessionFile = join(workdir, "session", "telegram.session");
+      if (!fs.existsSync(sessionFile)) return false;
+      fs.rmSync(sessionFile, { force: true });
+      return true;
+    } } : {}),
     ...(process.env.TS_SIGNER_SMOKE_FAKE_DIALOGS === "1" ? { dialogPageProvider: async (_workdir, filter: DialogPageFilter) => {
       const all = Array.from({ length: 500 }, (_, index) => ({
         id: -100000 - index,

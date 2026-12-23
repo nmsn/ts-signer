@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceService } from "./workspace.js";
-import { SqliteSignRecordStore, withWorkdirLock } from "@ts-signer/core";
+import { acquireWorkdirLock, SqliteSignRecordStore, withWorkdirLock } from "@ts-signer/core";
 
 const directories: string[] = [];
 
@@ -164,5 +164,24 @@ describe("WorkspaceService", () => {
     expect(snapshot.baseWorkdir).toBe(nextWorkdir);
     expect(snapshot.activeProfile).toBe("default");
     expect(new WorkspaceService({ userDataPath }).getSettings().baseWorkdir).toBe(nextWorkdir);
+  });
+
+  it("logs out the active profile while holding its workdir lock", async () => {
+    const userDataPath = tempDirectory();
+    const baseWorkdir = path.join(tempDirectory(), "signer-data");
+    const logoutProvider = vi.fn(async (workdir: string) => {
+      try {
+        acquireWorkdirLock(workdir)();
+        return false;
+      } catch (error) {
+        return error instanceof Error && "code" in error && error.code === "WORKDIR_BUSY";
+      }
+    });
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: baseWorkdir, logoutProvider });
+    workspace.createProfile("personal");
+
+    await expect(workspace.logoutProfile()).resolves.toBe(true);
+
+    expect(logoutProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"));
   });
 });

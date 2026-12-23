@@ -167,6 +167,24 @@ export function App() {
     }
   }
 
+  async function logoutProfile() {
+    if (!window.confirm("退出当前档案的 Telegram 登录？群组配置和历史记录会保留。")) return;
+    try {
+      const result = await window.tsSigner.logoutProfile();
+      setProfiles(await window.tsSigner.listProfiles());
+      setSettings(await window.tsSigner.getSettings());
+      setAuthId(undefined);
+      setAuthPrompt(undefined);
+      setAuthStatus(result.loggedOut ? "已退出 Telegram 登录。" : "当前档案没有可退出的登录。");
+      const runtime = await window.tsSigner.getRuntimeStatus();
+      setRuntimeSnapshot(runtime);
+      setRuntimeEvents(runtime.events);
+      setError(undefined);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
   async function startAuth() {
     try {
       const started = await window.tsSigner.startAuth({ apiId: Number(apiId), apiHash });
@@ -309,6 +327,7 @@ export function App() {
             ))}
           </select>
         </label>
+        <button type="button" className="logout-button" onClick={() => void logoutProfile()}>登出</button>
       </header>
       <section className="welcome">
         <span className="eyebrow">DESKTOP</span>

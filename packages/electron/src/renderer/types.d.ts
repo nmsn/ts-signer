@@ -28,6 +28,7 @@ declare global {
       listProfiles(): Promise<AccountProfile[]>;
       createProfile(name: string): Promise<WorkspaceSnapshot>;
       selectProfile(name: string): Promise<WorkspaceSnapshot>;
+      logoutProfile(): Promise<{ loggedOut: boolean }>;
       startAuth(credentials: TelegramCredentialsInput): Promise<{ authId: string }>;
       submitAuth(input: AuthPromptInput): Promise<void>;
       cancelAuth(authId: string): Promise<void>;

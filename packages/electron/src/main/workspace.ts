@@ -14,6 +14,7 @@ import {
   parseSignAt,
   type SignerConfig,
   createTelegramClient,
+  logoutAccountProfile,
   listDialogPage,
   type DialogPage,
   type DialogPageFilter,
@@ -52,15 +53,18 @@ export class WorkspaceService {
   private readonly settingsPath: string;
   private settings: Required<WorkspaceSettings>;
   private readonly dialogPageProvider: (workdir: string, filter: DialogPageFilter) => Promise<DialogPage>;
+  private readonly logoutProvider: (workdir: string) => Promise<boolean>;
 
   constructor(options: {
     userDataPath: string;
     defaultWorkdir?: string;
     dialogPageProvider?: (workdir: string, filter: DialogPageFilter) => Promise<DialogPage>;
+    logoutProvider?: (workdir: string) => Promise<boolean>;
   }) {
     this.settingsPath = path.join(options.userDataPath, "settings.json");
     this.settings = this.readSettings(options.defaultWorkdir);
     this.dialogPageProvider = options.dialogPageProvider ?? loadTelegramDialogs;
+    this.logoutProvider = options.logoutProvider ?? logoutAccountProfile;
     this.persistSettings();
   }
 
@@ -222,6 +226,11 @@ export class WorkspaceService {
     this.settings = { baseWorkdir: path.resolve(workdir), activeProfile: "default" };
     this.persistSettings();
     return this.getSnapshot();
+  }
+
+  async logoutProfile(): Promise<boolean> {
+    const workdir = this.getSettings().activeWorkdir;
+    return withWorkdirLock(workdir, () => this.logoutProvider(workdir));
   }
 
   private readSettings(defaultWorkdir?: string): Required<WorkspaceSettings> {

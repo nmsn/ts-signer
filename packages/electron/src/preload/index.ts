@@ -45,6 +45,7 @@ const tsSignerApi = {
     invoke("accounts:create", name),
   selectProfile: (name: string): Promise<WorkspaceSnapshot> =>
     invoke("accounts:select", name),
+  logoutProfile: (): Promise<{ loggedOut: boolean }> => invoke("accounts:logout"),
   startAuth: (credentials: TelegramCredentialsInput): Promise<{ authId: string }> =>
     invoke("auth:start", credentials),
   submitAuth: (input: AuthPromptInput): Promise<void> => invoke("auth:submit", input),

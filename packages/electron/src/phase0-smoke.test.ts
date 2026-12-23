@@ -82,6 +82,29 @@ describe("Electron Phase 0", () => {
     expect(result.profiles.map((profile) => profile.name)).toContain("personal");
   }, 30_000);
 
+  it("logs out the active profile after stopping runtime and cancelling login", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-logout-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-logout-data-");
+    await fs.mkdir(path.join(workdir, "session"), { recursive: true });
+    await fs.writeFile(path.join(workdir, "session", "telegram.session"), "fake session");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_AUTH: "1", TS_SIGNER_SMOKE_FAKE_RUNTIME: "1", TS_SIGNER_SMOKE_FAKE_LOGOUT: "1" },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callLogoutFlow(target.webSocketDebuggerUrl);
+    expect(result.hasSessionBefore).toBe(true);
+    expect(result.scheduledPhase).toBe("scheduled");
+    expect(result.loggedOut).toBe(true);
+    expect(result.phaseAfter).toBe("idle");
+    expect(result.staleAuthRejected).toBe(true);
+    expect(result.hasSessionAfter).toBe(false);
+  }, 30_000);
+
   it("completes login, code retry, and 2FA through the renderer preload bridge", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-auth-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-auth-data-");
@@ -617,6 +640,49 @@ async function callAuthFlow(webSocketUrl: string): Promise<Array<{ type: string;
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     });
+  } finally {
+    socket.close();
+  }
+}
+
+async function callLogoutFlow(webSocketUrl: string): Promise<{ hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+      const waitFor = async predicate => { for (let tries = 0; tries < 100; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+      const hasSession = async () => (await window.tsSigner.listProfiles()).find(profile => profile.isDefault)?.hasSession ?? false;
+      const hasSessionBefore = await hasSession();
+      const scheduled = await window.tsSigner.startScheduler();
+      let promptRequestId = 0;
+      const unsubscribe = window.tsSigner.onAuthEvent(event => { if (event.type === 'auth-prompt') promptRequestId = event.requestId; });
+      const started = await window.tsSigner.startAuth({ apiId: 1, apiHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' });
+      await waitFor(() => promptRequestId > 0);
+      const loggedOut = (await window.tsSigner.logoutProfile()).loggedOut;
+      let staleAuthRejected = false;
+      try { await window.tsSigner.submitAuth({ authId: started.authId, requestId: promptRequestId, value: '+15550000000' }); } catch { staleAuthRejected = true; }
+      unsubscribe();
+      const phaseAfter = (await window.tsSigner.getRuntimeStatus()).status.phase;
+      const hasSessionAfter = await hasSession();
+      resolve({ hasSessionBefore, scheduledPhase: scheduled.status.phase, loggedOut, phaseAfter, staleAuthRejected, hasSessionAfter });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Logout flow timed out")), 10_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }>;
   } finally {
     socket.close();
   }

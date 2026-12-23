@@ -58,6 +58,22 @@ body {
   font: inherit;
 }
 
+.logout-button {
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: #15171b;
+  color: #c3c8d1;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ededf0;
+}
+
 .brand-mark {
   display: grid;
   width: 28px;
