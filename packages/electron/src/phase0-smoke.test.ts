@@ -256,7 +256,7 @@ describe("Electron Phase 0", () => {
         const runId = store.beginRun(at, "manual");
         store.recordChat(runId, chat, at, at);
         store.finishRun(runId, { skipped: false, success: true, chats: [chat] }, at);
-        const otherChat = { ...chat, chatId: "-100801", chatName: "scheduled fixture", success: false };
+        const otherChat = { ...chat, chatId: "-100801", chatName: "scheduled fixture", success: false, actions: [{ action: { type: "send_text" as const, text: "签到" }, success: false, error: "CHAT_WRITE_FORBIDDEN: not enough rights" }] };
         const otherRun = store.beginRun(new Date("2026-12-17T01:00:00.000Z"), "scheduled");
         store.recordChat(otherRun, otherChat, new Date("2026-12-17T01:00:00.000Z"), new Date("2026-12-17T01:00:00.000Z"));
         store.finishRun(otherRun, { skipped: false, success: false, chats: [otherChat] }, new Date("2026-12-17T01:00:00.000Z"));
@@ -280,6 +280,7 @@ describe("Electron Phase 0", () => {
     expect(result.replyText).toBe("签到成功");
     expect(result.successfulActions).toBe(1);
     expect(result.detailRendered).toBe(true);
+    expect(result.chatErrorVisible).toBe(true);
     expect(result.chartSeriesCount).toBe(2);
     expect(result.chartHasPoints).toBe(true);
     expect(result.chart30DaysHasPoints).toBe(true);
@@ -961,6 +962,9 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
       summary?.click();
       await new Promise(done => setTimeout(done, 50));
       const detailRendered = document.body.innerText.includes('签到成功');
+      const failedRun = (await window.tsSigner.listHistory({ limit: 10 })).runs.find(run => run.executionStatus === 'failed');
+      const failedDetail = failedRun ? await window.tsSigner.getHistoryRun(failedRun.id) : null;
+      const chatErrorVisible = Boolean(failedDetail?.chats.some(chat => chat.error && chat.error.includes('CHAT_WRITE_FORBIDDEN')));
       const chart = await waitFor('.action-chart svg polyline');
       const chartSeriesCount = document.querySelectorAll('.action-chart svg polyline').length;
       const chartHasPoints = Boolean(chart?.getAttribute('points'));
@@ -986,7 +990,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
       const statuses = await window.tsSigner.getChatStatuses();
       const chatStatus = statuses.find(status => status.chatId === '-100800');
       await window.tsSigner.resetCheckpoint();
-      resolve({ total: all.total, filteredTotal: filtered.total, invalidFilterRejected, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length, chatStatus, filteredRows });
+      resolve({ total: all.total, filteredTotal: filtered.total, invalidFilterRejected, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chatErrorVisible, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length, chatStatus, filteredRows });
     })`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("History query flow timed out")), 10_000);
@@ -999,7 +1003,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean }; filteredRows: number }>;
+    }) as Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chatErrorVisible: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean }; filteredRows: number }>;
   } finally {
     socket.close();
   }

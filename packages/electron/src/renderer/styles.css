@@ -274,3 +274,4 @@ h1 {
 .status-signed-in { color: #8fe3b4; background: #153323; }
 .status-credentials { color: #e5c98b; background: #332b17; }
 .status-empty { color: #9aa1ad; background: #232831; }
+.chat-error { margin: 6px 0; padding: 8px 10px; border-left: 2px solid #f07878; border-radius: 4px; background: rgba(240, 120, 120, 0.08); color: #ffb0b0; font-size: 12px; overflow-wrap: anywhere; }

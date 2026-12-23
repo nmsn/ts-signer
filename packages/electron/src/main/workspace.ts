@@ -164,6 +164,7 @@ export class WorkspaceService {
         executionStatus: null,
         actionStatus: null,
         confirmationStatus: null,
+        error: null,
         finishedAt: null,
         executedToday: false,
       }));

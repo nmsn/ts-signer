@@ -527,7 +527,7 @@ describe("SqliteSignRecordStore chat status", () => {
     try {
       const firstRun = store.beginRun(older, "scheduled");
       store.recordChat(firstRun, { chatId: "-1001", position: 0, success: true, actions: [], replies: [] }, older, older);
-      store.recordChat(firstRun, { chatId: "-1002", position: 1, success: false, actions: [], replies: [] }, older, older);
+      store.recordChat(firstRun, { chatId: "-1002", position: 1, success: false, actions: [{ action: { type: "send_text" as const, text: "签到" }, success: false, error: "CHAT_WRITE_FORBIDDEN: not enough rights" }], replies: [] }, older, older);
       store.finishRun(firstRun, { skipped: false, success: false, chats: [] }, older);
 
       const secondRun = store.beginRun(newer, "manual");
@@ -543,6 +543,7 @@ describe("SqliteSignRecordStore chat status", () => {
           executionStatus: "failed",
           actionStatus: "failed",
           confirmationStatus: "unverified",
+          error: null,
           finishedAt: newer.toISOString(),
           executedToday: true,
         },
@@ -552,6 +553,7 @@ describe("SqliteSignRecordStore chat status", () => {
           executionStatus: "failed",
           actionStatus: "failed",
           confirmationStatus: "unverified",
+          error: "1. CHAT_WRITE_FORBIDDEN: not enough rights",
           finishedAt: older.toISOString(),
           executedToday: false,
         },
@@ -561,6 +563,7 @@ describe("SqliteSignRecordStore chat status", () => {
           executionStatus: null,
           actionStatus: null,
           confirmationStatus: null,
+          error: null,
           finishedAt: null,
           executedToday: false,
         },
@@ -595,6 +598,38 @@ describe("SqliteSignRecordStore empty history files", () => {
     try {
       expect(store.load()).toEqual({ last_signed_date: null, last_signed_at: null });
       expect(store.queryRuns({}).total).toBe(0);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("SqliteSignRecordStore action error codes", () => {
+  it.each([
+    ["CHAT_WRITE_FORBIDDEN: not enough rights", "CHAT_WRITE_FORBIDDEN"],
+    ["CHANNEL_PRIVATE: channel is private", "CHANNEL_PRIVATE"],
+    ["PEER_ID_INVALID", "PEER_ID_INVALID"],
+    ["FLOOD_WAIT_42: too many requests", "FLOOD_WAIT"],
+    ["No callback button containing \"签到\" found", "BUTTON_TIMEOUT"],
+    ["connect ETIMEDOUT 149.154.167.51:443", "ETIMEDOUT"],
+    ["socket hang up", "NETWORK_ERROR"],
+    ["something totally unexpected happened", "ACTION_FAILED"],
+  ])("maps %s to %s", (message, expected) => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-error-code-"));
+    workdirs.push(workdir);
+    const store = new SqliteSignRecordStore(workdir);
+    const at = new Date("2026-12-18T01:00:00.000Z");
+    try {
+      const runId = store.beginRun(at, "manual");
+      store.recordChat(runId, {
+        chatId: "-1001",
+        position: 0,
+        success: false,
+        actions: [{ action: { type: "send_text", text: "签到" }, success: false, error: message }],
+        replies: [],
+      }, at, at);
+      store.finishRun(runId, { skipped: false, success: false, chats: [] }, at);
+      expect(store.getRun(runId)?.chats[0].actions[0].errorCode).toBe(expected);
     } finally {
       store.close();
     }

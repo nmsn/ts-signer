@@ -121,6 +121,7 @@ export type ChatRunStatus = {
   executionStatus: SignExecutionStatus | null;
   actionStatus: "success" | "failed" | null;
   confirmationStatus: "unverified" | null;
+  error: string | null;
   finishedAt: string | null;
   executedToday: boolean;
 };
@@ -251,10 +252,47 @@ function summarizeErrors(result: SignChatResult): string | null {
   return errors.length > 0 ? errors.join("; ").slice(0, 2_000) : null;
 }
 
+const telegramErrorCodePattern = /\b([A-Z][A-Z0-9_]{2,63})\b/;
+
+const knownTelegramErrors = new Set([
+  "CHAT_WRITE_FORBIDDEN",
+  "CHAT_ADMIN_REQUIRED",
+  "CHANNEL_PRIVATE",
+  "CHANNEL_INVALID",
+  "PEER_ID_INVALID",
+  "USER_BANNED_IN_CHANNEL",
+  "CHAT_RESTRICTED",
+  "MESSAGE_DELETE_FORBIDDEN",
+  "BUTTON_DATA_INVALID",
+  "MESSAGE_NOT_MODIFIED",
+  "MESSAGE_ID_INVALID",
+  "QUERY_ID_INVALID",
+  "BOT_RESPONSE_TIMEOUT",
+  "FLOOD_WAIT",
+  "FLOOD_PREMIUM_WAIT",
+  "AUTH_KEY_UNREGISTERED",
+  "AUTH_KEY_INVALID",
+  "SESSION_REVOKED",
+  "SESSION_EXPIRED",
+  "USER_DEACTIVATED",
+  "AUTH_REQUIRED",
+  "TIMEOUT",
+  "CONNECTION_FAILED",
+  "NETWORK_ERROR",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "ETIMEDOUT",
+]);
+
 function actionErrorCode(error: string | undefined): string | null {
   if (!error) return null;
   if (/No callback button/i.test(error)) return "BUTTON_TIMEOUT";
+  const match = telegramErrorCodePattern.exec(error)?.[1];
+  if (match && knownTelegramErrors.has(match)) return match;
   if (/FLOOD_WAIT/i.test(error)) return "FLOOD_WAIT";
+  if (/timed?\s*out/i.test(error)) return "TIMEOUT";
+  if (/network|socket|connection/i.test(error)) return "NETWORK_ERROR";
   return "ACTION_FAILED";
 }
 
@@ -892,7 +930,7 @@ export class SqliteSignRecordStore implements SignHistoryStore {
     const today = formatLocalDateString(at, timezone);
     const latest = this.db.prepare(
       `SELECT c.chat_id, r.id AS run_id, r.execution_status, c.action_status,
-              c.confirmation_status, c.finished_at
+              c.confirmation_status, c.error, c.finished_at
        FROM sign_run_chats c
        JOIN sign_runs r ON r.id = c.run_id
        WHERE c.chat_id = ?
@@ -906,6 +944,7 @@ export class SqliteSignRecordStore implements SignHistoryStore {
         execution_status: SignExecutionStatus;
         action_status: "success" | "failed";
         confirmation_status: "unverified";
+        error: string | null;
         finished_at: string;
       } | undefined;
       if (!row) {
@@ -915,6 +954,7 @@ export class SqliteSignRecordStore implements SignHistoryStore {
           executionStatus: null,
           actionStatus: null,
           confirmationStatus: null,
+          error: null,
           finishedAt: null,
           executedToday: false,
         };
@@ -925,6 +965,7 @@ export class SqliteSignRecordStore implements SignHistoryStore {
         executionStatus: row.execution_status,
         actionStatus: row.action_status,
         confirmationStatus: row.confirmation_status,
+        error: row.error,
         finishedAt: row.finished_at,
         executedToday: formatLocalDateString(new Date(row.finished_at), timezone) === today,
       };
