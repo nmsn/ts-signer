@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { AccountProfile } from "@ts-signer/core";
+import type { AccountProfile, ChatRunStatus } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { IpcResult } from "../shared/ipc.js";
 import type {
@@ -56,6 +56,7 @@ const tsSignerApi = {
     return () => ipcRenderer.removeListener("auth:event", handler);
   },
   getConfig: (): Promise<VersionedConfig> => invoke("config:get"),
+  getChatStatuses: (): Promise<ChatRunStatus[]> => invoke("chats:status"),
   updateConfig: (input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }> => invoke("config:update", input),
   listDialogs: (filter: DialogPageInput): Promise<DialogPageResult> => invoke("dialogs:list", filter),
   getRuntimeStatus: (): Promise<RuntimeSnapshot> => invoke("scheduler:get-status"),

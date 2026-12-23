@@ -145,6 +145,76 @@ describe("Electron Phase 0", () => {
     expect(result.savedChatName).toBe("测试群组 001");
   }, 30_000);
 
+  it("filters configured chats and applies bulk actions in the renderer", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-chat-filter-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-chat-filter-data-");
+    const at = new Date("2026-12-18T01:00:00.000Z");
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        const runId = store.beginRun(at, "manual");
+        store.recordChat(runId, { chatId: "-1001", chatName: "failed group", position: 0, success: false, actions: [], replies: [] }, at, at);
+        store.recordChat(runId, { chatId: "-1002", chatName: "ok group", position: 1, success: true, actions: [], replies: [] }, at, at);
+        store.finishRun(runId, { skipped: false, success: false, chats: [] }, at);
+      } finally { store.close(); }
+    });
+    await fs.writeFile(path.join(workdir, "config.json"), JSON.stringify({
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 1,
+      timezone: "UTC",
+      chats: [
+        { chat_id: "-1001", name: "failed group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+        { chat_id: "-1002", name: "ok group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+        { chat_id: "-1003", name: "disabled group", enabled: false, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+      ],
+    }));
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(600);
+    const result = await callChatFilterFlow(target.webSocketDebuggerUrl);
+    expect(result.allCount).toBe(3);
+    expect(result.failedCount).toBe(1);
+    expect(result.disabledCount).toBe(1);
+    expect(result.unconfirmedCount).toBe(2);
+    expect(result.bulkDisabled).toBe(true);
+    expect(result.bulkActionApplied).toBe("批量签到");
+  }, 30_000);
+
+  it("virtualizes a 500-chat configuration and moves the rendered window on scroll", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-virtual-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-virtual-data-");
+    await fs.writeFile(path.join(workdir, "config.json"), JSON.stringify({
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 1,
+      timezone: "UTC",
+      chats: Array.from({ length: 500 }, (_, index) => ({ chat_id: -100000 - index, name: `虚拟群组 ${String(index + 1).padStart(3, "0")}`, enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] })),
+    }));
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(600);
+    const result = await callVirtualListFlow(target.webSocketDebuggerUrl);
+    expect(result.renderedAtTop).toBeLessThan(40);
+    expect(result.firstAtTop).toBe("虚拟群组 001");
+    expect(result.renderedAfterScroll).toBeLessThan(40);
+    expect(result.firstAfterScroll).not.toBe("虚拟群组 001");
+  }, 30_000);
+
   it("controls scheduling and runs, then restores sequenced runtime events through preload", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-runtime-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-runtime-data-");
@@ -183,6 +253,10 @@ describe("Electron Phase 0", () => {
         const runId = store.beginRun(at, "manual");
         store.recordChat(runId, chat, at, at);
         store.finishRun(runId, { skipped: false, success: true, chats: [chat] }, at);
+        const otherChat = { ...chat, chatId: "-100801", chatName: "scheduled fixture", success: false };
+        const otherRun = store.beginRun(new Date("2026-12-17T01:00:00.000Z"), "scheduled");
+        store.recordChat(otherRun, otherChat, new Date("2026-12-17T01:00:00.000Z"), new Date("2026-12-17T01:00:00.000Z"));
+        store.finishRun(otherRun, { skipped: false, success: false, chats: [otherChat] }, new Date("2026-12-17T01:00:00.000Z"));
         store.markSigned(at);
       } finally { store.close(); }
     });
@@ -196,7 +270,9 @@ describe("Electron Phase 0", () => {
     const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
     await delay(500);
     const result = await callHistoryFlow(target.webSocketDebuggerUrl);
-    expect(result.total).toBe(1);
+    expect(result.total).toBe(2);
+    expect(result.filteredTotal).toBe(1);
+    expect(result.invalidFilterRejected).toBe(true);
     expect(result.chatName).toBe("history fixture");
     expect(result.replyText).toBe("签到成功");
     expect(result.successfulActions).toBe(1);
@@ -206,6 +282,8 @@ describe("Electron Phase 0", () => {
     expect(result.chart30DaysHasPoints).toBe(true);
     expect(result.afterClear).toBe(0);
     expect(result.statsAfterClear).toBe(0);
+    expect(result.chatStatus).toMatchObject({ chatId: '-100800', executedToday: false });
+    expect(result.filteredRows).toBe(1);
   }, 30_000);
 
   it("starts the electron-vite development server with a live preload bridge", async () => {
@@ -723,6 +801,107 @@ async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount:
   }
 }
 
+async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        const rows = () => document.querySelectorAll('.chat-row').length;
+        const save = () => [...document.querySelectorAll('.section-heading button')].find(button => button.textContent === '保存配置')?.click();
+        const clickFilter = label => [...document.querySelectorAll('.chat-filters button')].find(button => button.textContent === label)?.click();
+        await waitFor(() => rows() === 3);
+        const allCount = rows();
+        clickFilter('失败');
+        await new Promise(done => setTimeout(done, 50));
+        const failedCount = rows();
+        clickFilter('已停用');
+        await new Promise(done => setTimeout(done, 50));
+        const disabledCount = rows();
+        clickFilter('未确认');
+        await new Promise(done => setTimeout(done, 50));
+        const unconfirmedCount = rows();
+        clickFilter('全部');
+        await new Promise(done => setTimeout(done, 50));
+        document.querySelector('.chat-row input[type=checkbox]')?.click();
+        await new Promise(done => setTimeout(done, 30));
+        [...document.querySelectorAll('.bulk-toolbar button')].find(button => button.textContent === '批量停用')?.click();
+        await new Promise(done => setTimeout(done, 30));
+        save();
+        const bulkDisabled = await waitFor(async () => (await window.tsSigner.getConfig()).config.chats.find(chat => String(chat.chat_id) === '-1001')?.enabled === false);
+        const input = document.querySelector('input[aria-label="批量动作内容"]');
+        if (input) { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, '批量签到'); input.dispatchEvent(new Event('input', { bubbles: true })); }
+        await new Promise(done => setTimeout(done, 30));
+        [...document.querySelectorAll('.bulk-toolbar button')].find(button => button.textContent === '应用动作')?.click();
+        await new Promise(done => setTimeout(done, 30));
+        save();
+        await waitFor(async () => (await window.tsSigner.getConfig()).config.chats.find(chat => String(chat.chat_id) === '-1001')?.actions[0]?.text === '批量签到');
+        const configNow = await window.tsSigner.getConfig();
+        const bulkActionApplied = configNow.config.chats.find(chat => String(chat.chat_id) === '-1001')?.actions[0]?.text ?? '';
+        resolve({ allCount, failedCount, disabledCount, unconfirmedCount, bulkDisabled, bulkActionApplied });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Chat filter flow timed out")), 15_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callVirtualListFlow(webSocketUrl: string): Promise<{ renderedAtTop: number; firstAtTop: string; renderedAfterScroll: number; firstAfterScroll: string }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        const table = () => document.querySelector('.chat-table');
+        const rows = () => [...document.querySelectorAll('.chat-row .chat-open strong')];
+        await waitFor(() => rows().length > 0 && document.querySelector('.chat-table-inner')?.clientHeight > 0);
+        const renderedAtTop = rows().length;
+        const firstAtTop = rows()[0]?.textContent ?? '';
+        const element = table();
+        if (element) element.scrollTop = 5200;
+        await new Promise(done => setTimeout(done, 120));
+        const renderedAfterScroll = rows().length;
+        const firstAfterScroll = rows()[0]?.textContent ?? '';
+        resolve({ renderedAtTop, firstAtTop, renderedAfterScroll, firstAfterScroll });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Virtual list flow timed out")), 10_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ renderedAtTop: number; firstAtTop: string; renderedAfterScroll: number; firstAfterScroll: string }>;
+  } finally {
+    socket.close();
+  }
+}
+
 async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPhase: string; startedPhase: string; runId: number; wrongRunCancelled: boolean; runCancelled: boolean; latestEventSequence: number; recoveredEvents: number; recoveredTypes: string[] }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
@@ -757,7 +936,7 @@ async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPh
   }
 }
 
-async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number }> {
+async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean } }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -777,13 +956,25 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; c
       await new Promise(done => setTimeout(done, 80));
       const chart30DaysHasPoints = Boolean(document.querySelector('.action-chart svg polyline')?.getAttribute('points'));
       const page = await window.tsSigner.listHistory({ limit: 1, chatId: '-100800' });
+      const all = await window.tsSigner.listHistory({ limit: 50 });
+      const filtered = await window.tsSigner.listHistory({ limit: 50, chatId: '-100800', trigger: 'manual', status: 'success' });
+      let invalidFilterRejected = false;
+      try { await window.tsSigner.listHistory({ limit: 50, status: 'unknown' }); } catch { invalidFilterRejected = true; }
+      const select = document.querySelector('select[aria-label="历史结果"]');
+      if (select) { const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; setter.call(select, 'success'); select.dispatchEvent(new Event('change', { bubbles: true })); }
+      await new Promise(done => setTimeout(done, 120));
+      const filteredRows = document.querySelectorAll('.history-run').length;
       const detail = await window.tsSigner.getHistoryRun(page.runs[0].id);
       const stats = await window.tsSigner.getDailyStats({ from: '2026-12-18T00:00:00.000Z', to: '2026-12-19T00:00:00.000Z', timezone: 'UTC' });
       await window.tsSigner.clearHistory();
       const afterClear = await window.tsSigner.listHistory({});
       const statsAfterClear = await window.tsSigner.getDailyStats({ timezone: 'UTC' });
+      const current = await window.tsSigner.getConfig();
+      await window.tsSigner.updateConfig({ expectedRevision: current.revision, config: { ...current.config, chats: [{ chat_id: '-100800', name: 'history fixture', enabled: true, delete_after: null, action_interval: 1, actions: [{ type: 'send_text', text: '签到' }] }] } });
+      const statuses = await window.tsSigner.getChatStatuses();
+      const chatStatus = statuses.find(status => status.chatId === '-100800');
       await window.tsSigner.resetCheckpoint();
-      resolve({ total: page.total, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length });
+      resolve({ total: all.total, filteredTotal: filtered.total, invalidFilterRejected, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length, chatStatus, filteredRows });
     })`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("History query flow timed out")), 10_000);
@@ -796,7 +987,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; c
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ total: number; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number }>;
+    }) as Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean }; filteredRows: number }>;
   } finally {
     socket.close();
   }

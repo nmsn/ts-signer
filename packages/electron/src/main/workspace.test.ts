@@ -184,4 +184,38 @@ describe("WorkspaceService", () => {
 
     expect(logoutProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"));
   });
+
+  it("reports the latest run status for each configured chat using the configured timezone", async () => {
+    const userDataPath = tempDirectory();
+    const workdir = tempDirectory();
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: workdir });
+    workspace.updateConfig({
+      expectedRevision: null,
+      config: {
+        version: 2,
+        sign_at: "0 8 * * *",
+        random_seconds: 0,
+        sign_interval: 1,
+        timezone: "Asia/Shanghai",
+        chats: [
+          { chat_id: "-1001", name: "first", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+          { chat_id: "-1002", name: "second", enabled: false, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+        ],
+      },
+    });
+    const at = new Date("2026-12-18T00:30:00.000Z");
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        const runId = store.beginRun(at, "manual");
+        store.recordChat(runId, { chatId: "-1001", position: 0, success: true, actions: [], replies: [] }, at, at);
+        store.finishRun(runId, { skipped: false, success: true, chats: [] }, at);
+      } finally { store.close(); }
+    });
+
+    await expect(workspace.getChatStatuses(new Date("2026-12-18T02:00:00.000Z"))).resolves.toEqual([
+      expect.objectContaining({ chatId: "-1001", runId: 1, actionStatus: "success", executedToday: true }),
+      expect.objectContaining({ chatId: "-1002", runId: null, executedToday: false }),
+    ]);
+  });
 });

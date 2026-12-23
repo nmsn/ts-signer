@@ -17,6 +17,7 @@
     "package:mac": "pnpm build && electron-builder --mac --arm64 --dir && vitest run src/phase0-smoke.test.ts"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.15.4",
     "@ts-signer/core": "workspace:^",
     "react": "19.3.1",
     "react-dom": "19.3.1"

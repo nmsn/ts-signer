@@ -28,6 +28,7 @@ import {
   type SignHistoryPage,
   type SignHistoryRun,
   type DailyHistoryStat,
+  type ChatRunStatus,
 } from "@ts-signer/core";
 import type {
   DesktopSettings,
@@ -150,6 +151,26 @@ export class WorkspaceService {
     if (!fs.existsSync(workdirPaths(workdir).history)) return [];
     const timezone = filter.timezone ?? this.getConfig().config.timezone;
     return this.withHistoryStore(workdir, (store) => store.getDailyStats({ ...filter, timezone }));
+  }
+
+  async getChatStatuses(at = new Date()): Promise<ChatRunStatus[]> {
+    const workdir = this.getSettings().activeWorkdir;
+    const config = this.getConfig().config;
+    if (config.chats.length === 0) return [];
+    if (!fs.existsSync(workdirPaths(workdir).history)) {
+      return config.chats.map((chat) => ({
+        chatId: String(chat.chat_id),
+        runId: null,
+        executionStatus: null,
+        actionStatus: null,
+        confirmationStatus: null,
+        finishedAt: null,
+        executedToday: false,
+      }));
+    }
+    return this.withHistoryStore(workdir, (store) =>
+      store.getChatStatuses(config.chats.map((chat) => String(chat.chat_id)), at, config.timezone),
+    );
   }
 
   async clearHistory(): Promise<void> {

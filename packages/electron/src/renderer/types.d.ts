@@ -1,4 +1,4 @@
-import type { AccountProfile } from "@ts-signer/core";
+import type { AccountProfile, ChatRunStatus } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type {
   DesktopSettings,
@@ -34,6 +34,7 @@ declare global {
       cancelAuth(authId: string): Promise<void>;
       onAuthEvent(listener: (event: AuthEvent) => void): () => void;
       getConfig(): Promise<VersionedConfig>;
+      getChatStatuses(): Promise<ChatRunStatus[]>;
       updateConfig(input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }>;
       listDialogs(filter: DialogPageInput): Promise<DialogPageResult>;
       getRuntimeStatus(): Promise<RuntimeSnapshot>;

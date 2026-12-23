@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { DesktopSettings } from "../shared/workspace.js";
 import type { AuthEvent, AuthPromptEvent, DailyStatsResult, DialogPageResult, HistoryPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
-import type { SignerConfig, DialogSummary } from "@ts-signer/core";
+import type { ChatRunStatus, SignerConfig, DialogSummary } from "@ts-signer/core";
 
 export function App() {
   const [appInfo, setAppInfo] = useState<AppInfo>();
@@ -31,6 +32,13 @@ export function App() {
   const [stats, setStats] = useState<DailyStatsResult>([]);
   const [statsDays, setStatsDays] = useState<7 | 30>(7);
   const [statsChatId, setStatsChatId] = useState("");
+  const [chatStatuses, setChatStatuses] = useState<Record<string, ChatRunStatus>>({});
+  const [chatFilter, setChatFilter] = useState<"all" | "failed" | "unconfirmed" | "disabled">("all");
+  const [selectedChats, setSelectedChats] = useState<Set<string>>(new Set());
+  const [detailChatId, setDetailChatId] = useState<string>();
+  const [bulkActions, setBulkActions] = useState("");
+  const chatTableRef = useRef<HTMLDivElement>(null);
+  const [historyFilters, setHistoryFilters] = useState<{ from: string; to: string; trigger: "" | "scheduled" | "manual"; chatId: string; status: "" | "success" | "partial" | "failed" | "running" }>({ from: "", to: "", trigger: "", chatId: "", status: "" });
 
   useEffect(() => {
     let lastSequence = 0;
@@ -81,6 +89,7 @@ export function App() {
       });
     void reloadConfig();
     void loadHistory();
+    void loadChatStatuses();
     void window.tsSigner.getRuntimeStatus().then((snapshot) => {
       setRuntimeSnapshot(snapshot);
       setRuntimeEvents(snapshot.events);
@@ -110,6 +119,7 @@ export function App() {
       setConfig(result.config);
       setConfigRevision(result.revision);
       void loadStats();
+      void loadChatStatuses();
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     }
@@ -134,7 +144,10 @@ export function App() {
       setHistoryPage(undefined);
       setHistoryDetails({});
       setHistoryCursor(null);
+      setSelectedChats(new Set());
+      setDetailChatId(undefined);
       void loadHistory();
+      void loadChatStatuses();
       if (authId) void window.tsSigner.cancelAuth(authId);
       setAuthId(undefined);
       setAuthPrompt(undefined);
@@ -159,7 +172,10 @@ export function App() {
       setHistoryPage(undefined);
       setHistoryDetails({});
       setHistoryCursor(null);
+      setSelectedChats(new Set());
+      setDetailChatId(undefined);
       void loadHistory();
+      void loadChatStatuses();
       setNewProfileName("");
       setError(undefined);
     } catch (loadError) {
@@ -253,6 +269,56 @@ export function App() {
     }
   }
 
+  async function loadChatStatuses() {
+    try {
+      const statuses = await window.tsSigner.getChatStatuses();
+      setChatStatuses(Object.fromEntries(statuses.map((status) => [status.chatId, status])));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  function filteredChats(): Array<{ chat: SignerConfig["chats"][number]; index: number; status?: ChatRunStatus }> {
+    if (!config) return [];
+    return config.chats
+      .map((chat, index) => ({ chat, index, status: chatStatuses[String(chat.chat_id)] }))
+      .filter(({ chat, status }) => {
+        if (chatFilter === "disabled") return chat.enabled === false;
+        if (chatFilter === "failed") return status?.actionStatus === "failed";
+        if (chatFilter === "unconfirmed") return status?.confirmationStatus === "unverified";
+        return true;
+      });
+  }
+
+  function toggleChatSelection(chatId: string, checked: boolean) {
+    setSelectedChats((current) => {
+      const next = new Set(current);
+      if (checked) next.add(chatId);
+      else next.delete(chatId);
+      return next;
+    });
+  }
+
+  function applyBulkEnabled(enabled: boolean) {
+    if (!config || selectedChats.size === 0) return;
+    setConfig({ ...config, chats: config.chats.map((chat) => selectedChats.has(String(chat.chat_id)) ? { ...chat, enabled } : chat) });
+  }
+
+  function applyBulkActions() {
+    if (!config || selectedChats.size === 0) return;
+    const text = bulkActions.trim();
+    if (!text) return;
+    setConfig({ ...config, chats: config.chats.map((chat) => selectedChats.has(String(chat.chat_id)) ? { ...chat, actions: [{ type: "send_text", text }] } : chat) });
+  }
+
+  const visibleChats = filteredChats();
+  const chatVirtualizer = useVirtualizer({
+    count: visibleChats.length,
+    getScrollElement: () => chatTableRef.current,
+    estimateSize: () => 52,
+    overscan: 8,
+  });
+
   function updateChat(index: number, update: Partial<SignerConfig["chats"][number]>) {
     if (!config) return;
     const chats = config.chats.map((chat, currentIndex) => currentIndex === index ? { ...chat, ...update } : chat);
@@ -270,20 +336,40 @@ export function App() {
       setHistoryCursor(null);
       setDialogs([]);
       setDialogsLoaded(false);
+      setSelectedChats(new Set());
+      setDetailChatId(undefined);
+      void loadChatStatuses();
       setRuntimeSnapshot(await window.tsSigner.getRuntimeStatus());
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     }
   }
 
-  async function loadHistory(cursor?: HistoryPageResult["nextCursor"]) {
+  async function loadHistory(cursor?: HistoryPageResult["nextCursor"], filters = historyFilters) {
     try {
-      const page = await window.tsSigner.listHistory({ limit: 50, ...(cursor ? { cursor } : {}) });
+      const page = await window.tsSigner.listHistory({
+        limit: 50,
+        ...(cursor ? { cursor } : {}),
+        ...(filters.from ? { from: new Date(filters.from).toISOString() } : {}),
+        ...(filters.to ? { to: new Date(`${filters.to}T23:59:59.999`).toISOString() } : {}),
+        ...(filters.trigger ? { trigger: filters.trigger } : {}),
+        ...(filters.chatId ? { chatId: filters.chatId } : {}),
+        ...(filters.status ? { status: filters.status } : {}),
+      });
       setHistoryPage((current) => cursor && current ? { ...page, runs: [...current.runs, ...page.runs] } : page);
       setHistoryCursor(page.nextCursor);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     }
+  }
+
+  function updateHistoryFilter<K extends keyof typeof historyFilters>(key: K, value: (typeof historyFilters)[K]) {
+    const next = { ...historyFilters, [key]: value };
+    setHistoryFilters(next);
+    setHistoryPage(undefined);
+    setHistoryDetails({});
+    setHistoryCursor(null);
+    void loadHistory(undefined, next);
   }
 
   async function loadStats(days = statsDays, chatId = statsChatId) {
@@ -400,12 +486,40 @@ export function App() {
           {dialogsLoaded && dialogs.length === 0 && <p className="empty-state">没有匹配的对话。</p>}
         </div>
         {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
-        {config && config.chats.length > 0 && <div className="configured-chats"><h3>已配置群组</h3>{config.chats.map((chat, index) => <article className="configured-chat" key={`${chat.chat_id}-${index}`}>
-          <div className="configured-chat-heading"><strong>{chat.name ?? chat.chat_id}</strong><label><input type="checkbox" checked={chat.enabled !== false} onChange={(event) => updateChat(index, { enabled: event.target.checked })} />启用</label><button type="button" onClick={() => setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) })}>移除</button></div>
-          <div className="config-fields"><label>动作间隔（秒）<input type="number" min="0" value={chat.action_interval} onChange={(event) => updateChat(index, { action_interval: Number(event.target.value) })} /></label><label>清理延迟（秒）<input type="number" min="0" value={chat.delete_after ?? ""} onChange={(event) => updateChat(index, { delete_after: event.target.value ? Number(event.target.value) : null })} /></label></div>
-          {chat.actions.map((action, actionIndex) => <div className="action-edit" key={actionIndex}><select aria-label="动作类型" value={action.type} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { type: event.target.value as "send_text" | "click_keyboard_by_text", text: item.text } : item) })}><option value="send_text">发送文本</option><option value="click_keyboard_by_text">点击按钮</option></select><input aria-label="动作内容" value={action.text} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { ...item, text: event.target.value } : item) })} /><button type="button" onClick={() => updateChat(index, { actions: chat.actions.filter((_item, position) => position !== actionIndex) })} disabled={chat.actions.length < 2}>删除动作</button></div>)}
-          <button type="button" onClick={() => updateChat(index, { actions: [...chat.actions, { type: "send_text", text: "签到" }] })}>添加动作</button>
-        </article>)}</div>}
+        {config && config.chats.length > 0 && <div className="configured-chats">
+          <div className="configured-chats-heading"><h3>已配置群组</h3><div className="chat-filters" role="group" aria-label="群组筛选">
+            {([["all", "全部"], ["failed", "失败"], ["unconfirmed", "未确认"], ["disabled", "已停用"]] as const).map(([value, label]) => <button type="button" key={value} className={chatFilter === value ? "active" : ""} onClick={() => setChatFilter(value)}>{label}</button>)}
+          </div></div>
+          {selectedChats.size > 0 && <div className="bulk-toolbar" role="toolbar" aria-label="批量操作">
+            <span>已选 {selectedChats.size} 个群组</span>
+            <button type="button" onClick={() => applyBulkEnabled(true)}>批量启用</button>
+            <button type="button" onClick={() => applyBulkEnabled(false)}>批量停用</button>
+            <input aria-label="批量动作内容" value={bulkActions} onChange={(event) => setBulkActions(event.target.value)} placeholder="批量应用动作内容" />
+            <button type="button" disabled={!bulkActions.trim()} onClick={applyBulkActions}>应用动作</button>
+            <button type="button" onClick={() => setSelectedChats(new Set())}>清除选择</button>
+          </div>}
+          <div className="chat-table" role="table" aria-label="已配置群组列表" ref={chatTableRef}>
+            <div className="chat-table-inner" style={{ height: chatVirtualizer.getTotalSize() }}>
+            {chatVirtualizer.getVirtualItems().map((virtualRow) => {
+              const { chat, index, status } = visibleChats[virtualRow.index];
+              const chatId = String(chat.chat_id);
+              const failed = status?.actionStatus === "failed";
+              return <div className="chat-row" role="row" key={`${chat.chat_id}-${index}`} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}>
+                <input type="checkbox" aria-label={`选择 ${chat.name ?? chat.chat_id}`} checked={selectedChats.has(chatId)} onChange={(event) => toggleChatSelection(chatId, event.target.checked)} />
+                <button type="button" className="chat-open" onClick={() => setDetailChatId(chatId)}>
+                  <strong>{chat.name ?? chat.chat_id}</strong>
+                  <span>{chat.enabled === false ? "已停用" : "启用"} · {status?.finishedAt ? new Date(status.finishedAt).toLocaleString() : "今日未执行"}</span>
+                </button>
+                <span className={`chat-badge ${failed ? "badge-failed" : status ? "badge-success" : "badge-idle"}`}>{failed ? "失败" : status ? "动作成功" : "无记录"}</span>
+                <span className="chat-badge badge-unverified">{status?.confirmationStatus === "unverified" ? "签到未确认" : "待运行"}</span>
+                <label className="chat-enabled"><input type="checkbox" checked={chat.enabled !== false} onChange={(event) => updateChat(index, { enabled: event.target.checked })} />启用</label>
+                <button type="button" onClick={() => setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) })}>移除</button>
+              </div>;
+            })}
+            {visibleChats.length === 0 && <p className="empty-state">没有符合筛选条件的群组。</p>}
+            </div>
+          </div>
+        </div>}
       </section>
       <section className="runtime-panel" aria-label="运行仪表盘">
         <div className="section-heading"><div><span className="eyebrow">RUNTIME</span><h2>调度与运行</h2></div><span className={`runtime-phase phase-${runtimeSnapshot?.status.phase ?? "idle"}`}>{runtimeSnapshot?.status.phase ?? "idle"}</span></div>
@@ -420,6 +534,13 @@ export function App() {
       </section>
       <section className="history-panel" aria-label="历史与统计">
         <div className="section-heading"><div><span className="eyebrow">HISTORY</span><h2>签到历史</h2></div><div className="history-maintenance"><button type="button" onClick={() => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); void loadStats(); }); }}>清空历史</button><button type="button" onClick={() => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); }}>重置检查点</button></div></div>
+        <div className="history-filters" role="group" aria-label="历史筛选">
+          <label>开始日期<input type="date" aria-label="历史开始日期" value={historyFilters.from} onChange={(event) => updateHistoryFilter("from", event.target.value)} /></label>
+          <label>结束日期<input type="date" aria-label="历史结束日期" value={historyFilters.to} onChange={(event) => updateHistoryFilter("to", event.target.value)} /></label>
+          <label>触发方式<select aria-label="历史触发方式" value={historyFilters.trigger} onChange={(event) => updateHistoryFilter("trigger", event.target.value as typeof historyFilters.trigger)}><option value="">全部</option><option value="scheduled">定时</option><option value="manual">手动</option></select></label>
+          <label>群组<select aria-label="历史群组" value={historyFilters.chatId} onChange={(event) => updateHistoryFilter("chatId", event.target.value)}><option value="">全部</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></label>
+          <label>结果<select aria-label="历史结果" value={historyFilters.status} onChange={(event) => updateHistoryFilter("status", event.target.value as typeof historyFilters.status)}><option value="">全部</option><option value="success">成功</option><option value="partial">部分失败</option><option value="failed">失败</option><option value="running">运行中</option></select></label>
+        </div>
         <p className="dialog-count">共 {historyPage?.total ?? 0} 轮运行</p>
         <div className="history-list">
           {historyPage?.runs.map((run) => <article className="history-run" key={run.id}>
@@ -432,6 +553,20 @@ export function App() {
         <div className="stats-heading"><div><span className="eyebrow">DAILY ACTIONS</span><h2>动作统计</h2></div><div className="stats-filters"><button type="button" onClick={() => { setStatsDays(7); void loadStats(7); }}>近 7 天</button><button type="button" onClick={() => { setStatsDays(30); void loadStats(30); }}>近 30 天</button><select aria-label="统计群组" value={statsChatId} onChange={(event) => { setStatsChatId(event.target.value); void loadStats(statsDays, event.target.value); }}><option value="">所有群组</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></div></div>
         <ActionChart stats={stats} />
       </section>
+      {detailChatId && config && (() => {
+        const index = config.chats.findIndex((chat) => String(chat.chat_id) === detailChatId);
+        if (index < 0) return null;
+        const chat = config.chats[index];
+        const status = chatStatuses[detailChatId];
+        return <aside className="detail-drawer" aria-label="群组详情">
+          <div className="detail-drawer-heading"><div><span className="eyebrow">CHAT DETAIL</span><h2>{chat.name ?? chat.chat_id}</h2></div><button type="button" onClick={() => setDetailChatId(undefined)}>关闭</button></div>
+          <p className="detail-meta">ID {chat.chat_id} · {chat.enabled === false ? "已停用" : "已启用"} · {status?.finishedAt ? `最近执行 ${new Date(status.finishedAt).toLocaleString()}` : "今日未执行"}</p>
+          <div className="config-fields"><label>动作间隔（秒）<input type="number" min="0" value={chat.action_interval} onChange={(event) => updateChat(index, { action_interval: Number(event.target.value) })} /></label><label>清理延迟（秒）<input type="number" min="0" value={chat.delete_after ?? ""} onChange={(event) => updateChat(index, { delete_after: event.target.value ? Number(event.target.value) : null })} /></label></div>
+          {chat.actions.map((action, actionIndex) => <div className="action-edit" key={actionIndex}><select aria-label="动作类型" value={action.type} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { type: event.target.value as "send_text" | "click_keyboard_by_text", text: item.text } : item) })}><option value="send_text">发送文本</option><option value="click_keyboard_by_text">点击按钮</option></select><input aria-label="动作内容" value={action.text} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { ...item, text: event.target.value } : item) })} /><button type="button" onClick={() => updateChat(index, { actions: chat.actions.filter((_item, position) => position !== actionIndex) })} disabled={chat.actions.length < 2}>删除动作</button></div>)}
+          <button type="button" onClick={() => updateChat(index, { actions: [...chat.actions, { type: "send_text", text: "签到" }] })}>添加动作</button>
+          <button type="button" onClick={() => void saveConfig()}>保存配置</button>
+        </aside>;
+      })()}
       <section className="settings-panel" aria-label="应用设置"><div className="section-heading"><div><span className="eyebrow">SETTINGS</span><h2>数据目录</h2></div><button type="button" onClick={() => void selectWorkdir()}>更改工作目录</button></div><code>{settings?.baseWorkdir ?? "加载中…"}</code><p>当前档案：{settings?.activeProfile ?? ""} · 历史清理和检查点重置可在历史区域分别操作。</p></section>
     </main>
   );
