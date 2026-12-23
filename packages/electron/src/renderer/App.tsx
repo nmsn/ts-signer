@@ -10,6 +10,7 @@ export function App() {
   const [appInfo, setAppInfo] = useState<AppInfo>();
   const [settings, setSettings] = useState<DesktopSettings>();
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
+  const activeProfile = profiles.find((profile) => profile.name === (settings?.activeProfile ?? "default"));
   const [error, setError] = useState<string>();
   const [newProfileName, setNewProfileName] = useState("");
   const [apiId, setApiId] = useState("");
@@ -187,8 +188,9 @@ export function App() {
     if (!window.confirm("退出当前档案的 Telegram 登录？群组配置和历史记录会保留。")) return;
     try {
       const result = await window.tsSigner.logoutProfile();
-      setProfiles(await window.tsSigner.listProfiles());
-      setSettings(await window.tsSigner.getSettings());
+      const [nextSettings, nextProfiles] = await Promise.all([window.tsSigner.getSettings(), window.tsSigner.listProfiles()]);
+      setSettings(nextSettings);
+      setProfiles(nextProfiles);
       setAuthId(undefined);
       setAuthPrompt(undefined);
       setAuthStatus(result.loggedOut ? "已退出 Telegram 登录。" : "当前档案没有可退出的登录。");
@@ -413,6 +415,9 @@ export function App() {
             ))}
           </select>
         </label>
+        {activeProfile && <span className={`profile-status ${activeProfile.hasSession ? "status-signed-in" : activeProfile.hasCredentials ? "status-credentials" : "status-empty"}`} data-testid="profile-status">
+          {activeProfile.hasSession ? "已登录" : activeProfile.hasCredentials ? "有凭据 · 未登录" : "未配置"}
+        </span>}
         <button type="button" className="logout-button" onClick={() => void logoutProfile()}>登出</button>
       </header>
       <section className="welcome">

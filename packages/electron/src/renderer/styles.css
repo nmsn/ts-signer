@@ -270,3 +270,7 @@ h1 {
 .history-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .history-filters label { display: grid; gap: 5px; color: #9aa1ad; font-size: 11px; }
 .history-filters input, .history-filters select { padding: 7px 9px; border: 1px solid #30343d; border-radius: 6px; color: #e9ebef; background: #0b0d10; font: inherit; }
+.profile-status { padding: 3px 9px; border-radius: 999px; font-size: 10px; white-space: nowrap; }
+.status-signed-in { color: #8fe3b4; background: #153323; }
+.status-credentials { color: #e5c98b; background: #332b17; }
+.status-empty { color: #9aa1ad; background: #232831; }

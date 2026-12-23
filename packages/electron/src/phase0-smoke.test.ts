@@ -97,6 +97,8 @@ describe("Electron Phase 0", () => {
     const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
     await delay(500);
     const result = await callLogoutFlow(target.webSocketDebuggerUrl);
+    expect(result.statusLabelBefore).toMatch(/已登录/);
+    expect(result.statusLabelAfter).toMatch(/未登录|未配置/);
     expect(result.hasSessionBefore).toBe(true);
     expect(result.scheduledPhase).toBe("scheduled");
     expect(result.loggedOut).toBe(true);
@@ -723,7 +725,7 @@ async function callAuthFlow(webSocketUrl: string): Promise<Array<{ type: string;
   }
 }
 
-async function callLogoutFlow(webSocketUrl: string): Promise<{ hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }> {
+async function callLogoutFlow(webSocketUrl: string): Promise<{ statusLabelBefore: string; statusLabelAfter: string; hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -734,19 +736,26 @@ async function callLogoutFlow(webSocketUrl: string): Promise<{ hasSessionBefore:
       try {
       const waitFor = async predicate => { for (let tries = 0; tries < 100; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
       const hasSession = async () => (await window.tsSigner.listProfiles()).find(profile => profile.isDefault)?.hasSession ?? false;
+      const statusLabel = async (expected) => { for (let tries = 0; tries < 120; tries++) { const value = document.querySelector('[data-testid="profile-status"]')?.textContent?.trim(); if (value && (!expected || value === expected)) return value; await new Promise(done => setTimeout(done, 25)); } return document.querySelector('[data-testid="profile-status"]')?.textContent?.trim() ?? ''; };
+      const statusLabelBefore = await statusLabel("已登录");
       const hasSessionBefore = await hasSession();
       const scheduled = await window.tsSigner.startScheduler();
       let promptRequestId = 0;
       const unsubscribe = window.tsSigner.onAuthEvent(event => { if (event.type === 'auth-prompt') promptRequestId = event.requestId; });
       const started = await window.tsSigner.startAuth({ apiId: 1, apiHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' });
       await waitFor(() => promptRequestId > 0);
-      const loggedOut = (await window.tsSigner.logoutProfile()).loggedOut;
+      const originalConfirm = window.confirm;
+      window.confirm = () => true;
+      document.querySelector('.logout-button')?.click();
+      const loggedOut = await waitFor(async () => !(await hasSession()));
+      window.confirm = originalConfirm;
       let staleAuthRejected = false;
       try { await window.tsSigner.submitAuth({ authId: started.authId, requestId: promptRequestId, value: '+15550000000' }); } catch { staleAuthRejected = true; }
       unsubscribe();
       const phaseAfter = (await window.tsSigner.getRuntimeStatus()).status.phase;
       const hasSessionAfter = await hasSession();
-      resolve({ hasSessionBefore, scheduledPhase: scheduled.status.phase, loggedOut, phaseAfter, staleAuthRejected, hasSessionAfter });
+      const statusLabelAfter = await statusLabel();
+      resolve({ statusLabelBefore, statusLabelAfter, hasSessionBefore, scheduledPhase: scheduled.status.phase, loggedOut, phaseAfter, staleAuthRejected, hasSessionAfter });
       } catch (error) { reject(error); }
     })`;
     return await new Promise((resolve, reject) => {
@@ -760,7 +769,7 @@ async function callLogoutFlow(webSocketUrl: string): Promise<{ hasSessionBefore:
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }>;
+    }) as Promise<{ statusLabelBefore: string; statusLabelAfter: string; hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }>;
   } finally {
     socket.close();
   }
