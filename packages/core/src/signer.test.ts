@@ -336,6 +336,46 @@ describe("signOnce", () => {
     expect(store.marked).toEqual([]);
   });
 
+  it("runs only the requested chats without advancing the daily checkpoint", async () => {
+    const bridge = new FakeBridge();
+    const store = new FakeStore();
+    const signerConfig: SignerConfig = {
+      version: 2,
+      sign_at: "0 6 * * *",
+      random_seconds: 0,
+      sign_interval: 0,
+      chats: [
+        {
+          chat_id: "@first_bot",
+          delete_after: null,
+          action_interval: 0,
+          actions: [{ type: "send_text", text: "/first" }],
+        },
+        {
+          chat_id: "@second_bot",
+          delete_after: null,
+          action_interval: 0,
+          actions: [{ type: "send_text", text: "/second" }],
+        },
+      ],
+    };
+
+    const result = await signOnce({
+      config: signerConfig,
+      bridge,
+      store,
+      force: true,
+      trigger: "manual",
+      chatIds: ["@second_bot"],
+      advanceCheckpoint: false,
+    });
+
+    expect(bridge.sent).toEqual([{ chatId: "@second_bot", text: "/second" }]);
+    expect(result.chats.map((chat) => chat.chatId)).toEqual(["@second_bot"]);
+    expect(result.success).toBe(true);
+    expect(store.marked).toEqual([]);
+  });
+
   it("cancels between actions and does not execute the rest of the round", async () => {
     const bridge = new FakeBridge();
     const store = new FakeStore();

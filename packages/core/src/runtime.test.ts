@@ -335,6 +335,89 @@ describe("SignerRuntime", () => {
     await runtime.close();
   });
 
+  it("reruns selected chats as a manual round without advancing the checkpoint", async () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-runtime-rerun-"));
+    workdirs.push(workdir);
+    const now = new Date("2026-12-20T08:00:00.000Z");
+    const sent: string[] = [];
+    const bridge: TelegramBridge = {
+      clearIncoming() {},
+      async sendText(chatId) { sent.push(String(chatId)); return { messageId: 42 }; },
+      async deleteMessages() {},
+      async waitForIncoming() { return []; },
+      async clickCallback() {},
+    };
+    const runtime = new SignerRuntime({
+      workdir,
+      config: {
+        version: 2,
+        sign_at: "0 8 * * *",
+        random_seconds: 0,
+        sign_interval: 0,
+        chats: [
+          { chat_id: "-1001", enabled: true, delete_after: null, action_interval: 0, actions: [{ type: "send_text", text: "签到" }] },
+          { chat_id: "-1002", enabled: true, delete_after: null, action_interval: 0, actions: [{ type: "send_text", text: "签到" }] },
+        ],
+      },
+      getNow: () => now,
+      connect: async () => testConnection(bridge),
+    });
+    try {
+      const handle = await runtime.rerunChats(["-1002"]);
+      const result = await handle.result;
+
+      expect(sent).toEqual(["-1002"]);
+      expect(result.runId).toBe(1);
+      expect(result.chats).toHaveLength(1);
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        expect(store.load()).toEqual({ last_signed_date: null, last_signed_at: null });
+        expect(store.getRun(1)).toMatchObject({ trigger: "manual", executionStatus: "success" });
+        expect(store.getLatestFailedChatIds()).toEqual([]);
+      } finally {
+        store.close();
+      }
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  it("rejects a rerun while another round is active", async () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-runtime-rerun-busy-"));
+    workdirs.push(workdir);
+    let releaseSend: (() => void) | undefined;
+    const bridge: TelegramBridge = {
+      clearIncoming() {},
+      async sendText() {
+        await new Promise<void>((resolve) => { releaseSend = resolve; });
+        return { messageId: 42 };
+      },
+      async deleteMessages() {},
+      async waitForIncoming() { return []; },
+      async clickCallback() {},
+    };
+    const runtime = new SignerRuntime({
+      workdir,
+      config: {
+        version: 2,
+        sign_at: "0 8 * * *",
+        random_seconds: 0,
+        sign_interval: 0,
+        chats: [{ chat_id: "-1001", enabled: true, delete_after: null, action_interval: 0, actions: [{ type: "send_text", text: "签到" }] }],
+      },
+      connect: async () => testConnection(bridge),
+    });
+    try {
+      const first = await runtime.rerunChats(["-1001"]);
+      await expect(runtime.rerunChats(["-1001"])).rejects.toMatchObject({ code: "RUN_IN_PROGRESS" });
+      releaseSend?.();
+      await first.result;
+    } finally {
+      releaseSend?.();
+      await runtime.close();
+    }
+  });
+
   it("pauses without opening storage or Telegram when no chats are enabled", async () => {
     const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-runtime-empty-"));
     workdirs.push(workdir);

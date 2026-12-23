@@ -638,3 +638,54 @@ describe("SqliteSignRecordStore action error codes", () => {
     }
   });
 });
+
+describe("SqliteSignRecordStore reruns", () => {
+  it("finishes a run without advancing the checkpoint when requested", () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-rerun-checkpoint-"));
+    workdirs.push(workdir);
+    const store = new SqliteSignRecordStore(workdir);
+    const at = new Date("2026-12-20T08:00:00.000Z");
+    try {
+      const chat = {
+        chatId: "-1001",
+        position: 0,
+        success: true,
+        actions: [{ action: { type: "send_text" as const, text: "签到" }, success: true }],
+        replies: [],
+      };
+      const runId = store.beginRun(at, "manual");
+      store.recordChat(runId, chat, at, at);
+      store.finishRun(
+        runId,
+        { skipped: false, success: true, chats: [chat] },
+        at,
+        { advanceCheckpoint: false },
+      );
+
+      expect(store.load()).toEqual({ last_signed_date: null, last_signed_at: null });
+      expect(store.getRun(runId)).toMatchObject({ executionStatus: "success", trigger: "manual" });
+    } finally {
+      store.close();
+    }
+  });
+
+  it("returns only failed chats from the latest run", () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-latest-failed-"));
+    workdirs.push(workdir);
+    const store = new SqliteSignRecordStore(workdir);
+    const at = new Date("2026-12-20T08:00:00.000Z");
+    try {
+      const older = store.beginRun(new Date("2026-12-19T08:00:00.000Z"), "scheduled");
+      store.recordChat(older, { chatId: "-1001", position: 0, success: false, actions: [], replies: [] }, new Date("2026-12-19T08:00:00.000Z"), new Date("2026-12-19T08:00:00.000Z"));
+      store.finishRun(older, { skipped: false, success: false, chats: [] }, new Date("2026-12-19T08:00:00.000Z"));
+      const latest = store.beginRun(at, "manual");
+      store.recordChat(latest, { chatId: "-1002", position: 0, success: false, actions: [], replies: [] }, at, at);
+      store.recordChat(latest, { chatId: "-1003", position: 1, success: true, actions: [], replies: [] }, at, at);
+      store.finishRun(latest, { skipped: false, success: false, chats: [] }, at);
+
+      expect(store.getLatestFailedChatIds()).toEqual(["-1002"]);
+    } finally {
+      store.close();
+    }
+  });
+});

@@ -147,6 +147,8 @@ type SignOnceOptions = {
   store: SignRecordStore;
   force?: boolean;
   trigger?: "scheduled" | "manual";
+  chatIds?: ChatId[];
+  advanceCheckpoint?: boolean;
   now?: Date;
   clickTimeoutMs?: number;
   replyTimeoutMs?: number;
@@ -192,15 +194,24 @@ export async function signOnce({
   store,
   force = false,
   trigger = "scheduled",
+  chatIds,
+  advanceCheckpoint = true,
   now = new Date(),
   clickTimeoutMs = 10_000,
   replyTimeoutMs = 10_000,
   signal,
   onEvent,
 }: SignOnceOptions): Promise<SignRunResult> {
+  const requestedChatIds = chatIds
+    ? new Set(chatIds.map((chatId) => String(chatId)))
+    : undefined;
   const activeChats = config.chats
     .map((chat, position) => ({ chat, position }))
-    .filter(({ chat }) => chat.enabled !== false);
+    .filter(
+      ({ chat }) =>
+        chat.enabled !== false &&
+        (!requestedChatIds || requestedChatIds.has(String(chat.chat_id))),
+    );
   if (activeChats.length === 0) {
     return {
       skipped: true,
@@ -459,8 +470,8 @@ export async function signOnce({
     chats: chatResults,
   };
   if (historyStore) {
-    historyStore.finishRun(runId, result, new Date());
-  } else if (success) {
+    historyStore.finishRun(runId, result, new Date(), { advanceCheckpoint });
+  } else if (success && advanceCheckpoint) {
     store.markSigned(now, config.timezone);
   }
   onEvent?.({

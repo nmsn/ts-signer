@@ -165,12 +165,18 @@ export interface SignHistoryStore extends SignRecordStore {
     startedAt: Date,
     finishedAt: Date,
   ): void;
-  finishRun(runId: number, result: SignRunResult, finishedAt: Date): void;
+  finishRun(
+    runId: number,
+    result: SignRunResult,
+    finishedAt: Date,
+    options?: { advanceCheckpoint?: boolean },
+  ): void;
   listRuns(limit: number): SignHistoryRun[];
   queryRuns(filter?: RunFilter): SignHistoryPage;
   getRun(runId: number): SignHistoryRun | null;
   getDailyStats(filter?: DailyHistoryStatFilter): DailyHistoryStat[];
   getChatStatuses(chatIds: string[], at: Date, timezone?: string): ChatRunStatus[];
+  getLatestFailedChatIds(): string[];
   recoverInterruptedRuns(at: Date): number;
   clearHistory(): void;
   resetCheckpoint(): void;
@@ -638,7 +644,12 @@ export class SqliteSignRecordStore implements SignHistoryStore {
     writeChat();
   }
 
-  finishRun(runId: number, result: SignRunResult, finishedAt: Date): void {
+  finishRun(
+    runId: number,
+    result: SignRunResult,
+    finishedAt: Date,
+    options: { advanceCheckpoint?: boolean } = {},
+  ): void {
     const finish = this.db.transaction(() => {
       const run = this.db
         .prepare("SELECT started_at FROM sign_runs WHERE id = ?")
@@ -666,7 +677,7 @@ export class SqliteSignRecordStore implements SignHistoryStore {
           runId,
         );
 
-      if (result.success) {
+      if (result.success && options.advanceCheckpoint !== false) {
         const startedAt = new Date(run.started_at);
         this.db
           .prepare(
@@ -994,6 +1005,19 @@ export class SqliteSignRecordStore implements SignHistoryStore {
         executedToday: formatLocalDateString(new Date(row.finished_at), timezone) === today,
       };
     });
+  }
+
+  getLatestFailedChatIds(): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT c.chat_id
+         FROM sign_run_chats c
+         WHERE c.run_id = (SELECT id FROM sign_runs ORDER BY started_at DESC, id DESC LIMIT 1)
+           AND c.action_status = 'failed'
+         ORDER BY c.position`,
+      )
+      .all() as Array<{ chat_id: string }>;
+    return rows.map((row) => row.chat_id);
   }
 
   recoverInterruptedRuns(at: Date): number {

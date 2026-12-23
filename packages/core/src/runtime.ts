@@ -170,9 +170,35 @@ export class SignerRuntime {
     force?: boolean;
     trigger?: SignRunTrigger;
   } = {}): Promise<SignRunHandle> {
+    return this.startRun(options);
+  }
+
+  async rerunChats(chatIds: Array<number | string>): Promise<SignRunHandle> {
+    if (!Array.isArray(chatIds) || chatIds.length === 0) {
+      throw new RuntimeError("INVALID_CHAT_IDS", "At least one chat ID is required.");
+    }
+    return this.startRun({
+      force: true,
+      trigger: "manual",
+      chatIds,
+      advanceCheckpoint: false,
+    });
+  }
+
+  private async startRun(options: {
+    force?: boolean;
+    trigger?: SignRunTrigger;
+    chatIds?: Array<number | string>;
+    advanceCheckpoint?: boolean;
+  } = {}): Promise<SignRunHandle> {
     this.ensureOpen();
+    const requestedChatIds = options.chatIds
+      ? new Set(options.chatIds.map((chatId) => String(chatId)))
+      : undefined;
     const enabledChatCount = this.config.chats.filter(
-      (chat) => chat.enabled !== false,
+      (chat) =>
+        chat.enabled !== false &&
+        (!requestedChatIds || requestedChatIds.has(String(chat.chat_id))),
     ).length;
     if (enabledChatCount === 0) {
       return {
@@ -438,6 +464,8 @@ export class SignerRuntime {
   private async executeRun(options: {
     force?: boolean;
     trigger?: SignRunTrigger;
+    chatIds?: Array<number | string>;
+    advanceCheckpoint?: boolean;
   }, signal: AbortSignal): Promise<SignRunResult> {
     const store = this.store;
     const connection = this.connection;
@@ -451,6 +479,8 @@ export class SignerRuntime {
       store,
       force: options.force ?? true,
       trigger: options.trigger ?? "manual",
+      ...(options.chatIds ? { chatIds: options.chatIds } : {}),
+      advanceCheckpoint: options.advanceCheckpoint ?? true,
       now: this.getNow(),
       replyTimeoutMs: this.config.reply_timeout_seconds * 1_000,
       signal,
