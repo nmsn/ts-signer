@@ -15,6 +15,7 @@ import { WorkspaceService } from "./workspace.js";
 import { IpcError, type IpcResult } from "../shared/ipc.js";
 import { AuthSessionManager } from "./auth-session.js";
 import { RuntimeHost, type RuntimePort } from "./runtime-host.js";
+import { parseDateFilter } from "./history-filter.js";
 import type { DialogPageFilter } from "@ts-signer/core";
 
 protocol.registerSchemesAsPrivileged([
@@ -84,6 +85,7 @@ function registerIpcHandlers(): void {
   });
 
   handleIpc("config:get", () => workspace.getConfig());
+  handleIpc("chats:status", () => workspace.getChatStatuses());
 
   handleIpc("config:update", (input: unknown) => {
     if (!input || typeof input !== "object") throw new IpcError("INVALID_ARGUMENT", "Configuration update is required.");
@@ -207,23 +209,6 @@ function assertTrustedRenderer(event: IpcMainInvokeEvent): void {
   if (!isTrustedRenderer(event)) {
     throw new IpcError("UNTRUSTED_RENDERER", "Untrusted renderer");
   }
-}
-
-function parseDateFilter(input: unknown): Record<string, unknown> & { from?: Date; to?: Date } {
-  if (input === undefined || input === null) return {};
-  if (typeof input !== "object" || Array.isArray(input)) throw new IpcError("INVALID_ARGUMENT", "History filter must be an object.");
-  const filter = input as Record<string, unknown>;
-  const result: Record<string, unknown> & { from?: Date; to?: Date } = {};
-  for (const key of ["from", "to"] as const) {
-    const value = filter[key];
-    if (value === undefined) continue;
-    if (typeof value !== "string" || Number.isNaN(new Date(value).getTime())) throw new IpcError("INVALID_ARGUMENT", `History ${key} date is invalid.`);
-    result[key] = new Date(value);
-  }
-  for (const key of ["limit", "cursor", "chatId", "status", "trigger", "timezone"] as const) {
-    if (filter[key] !== undefined) result[key] = filter[key];
-  }
-  return result;
 }
 
 async function registerAppProtocol(): Promise<void> {
