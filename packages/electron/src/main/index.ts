@@ -16,6 +16,7 @@ import { IpcError, type IpcResult } from "../shared/ipc.js";
 import { AuthSessionManager } from "./auth-session.js";
 import { RuntimeHost, type RuntimePort } from "./runtime-host.js";
 import { parseDateFilter } from "./history-filter.js";
+import { QuitGuard } from "./quit-guard.js";
 import type { DialogPageFilter } from "@ts-signer/core";
 
 protocol.registerSchemesAsPrivileged([
@@ -35,6 +36,7 @@ let mainWindow: BrowserWindow | undefined;
 let workspace: WorkspaceService;
 let authSessions: AuthSessionManager;
 let runtimeHost: RuntimeHost;
+let quitGuard: QuitGuard;
 const appUrl = "ts-signer://app/index.html";
 const smokeUserDataPath = process.env.TS_SIGNER_SMOKE_USER_DATA;
 if (process.env.TS_SIGNER_SMOKE_TEST === "1" && smokeUserDataPath) {
@@ -329,6 +331,21 @@ app.whenReady().then(async () => {
     ? createSmokeRuntime()
     : new SignerRuntime({ workdir: workspace.getSettings().activeWorkdir, config: workspace.getConfig().config }));
   runtimeHost.subscribe((event) => mainWindow?.webContents.send("runtime:event", event));
+  quitGuard = new QuitGuard({
+    getActiveRun: () => {
+      const active = runtimeHost.getSnapshot().status.activeRun;
+      return active ? { runId: active.runId, completedChats: active.completedChats, totalChats: active.totalChats } : null;
+    },
+    confirm: async (message) => {
+      const options = { type: "warning" as const, buttons: ["继续运行", "取消并退出"], defaultId: 0, cancelId: 0, message };
+      const result = await dialog.showMessageBox(options);
+      return result.response === 1;
+    },
+    shutdown: async () => {
+      await authSessions.cancelAll();
+      await runtimeHost.close();
+    },
+  });
   registerIpcHandlers();
   mainWindow = createMainWindow();
 
@@ -365,8 +382,15 @@ function createSmokeRuntime(): RuntimePort {
   };
 }
 
+app.on("before-quit", (event) => {
+  if (!quitGuard || quitGuard.isQuitting) return;
+  event.preventDefault();
+  void quitGuard.requestQuit().then((accepted) => {
+    if (accepted) setImmediate(() => app.quit());
+  });
+});
+
 app.on("window-all-closed", () => {
-  void authSessions?.cancelAll();
   if (process.platform !== "darwin") {
     app.quit();
   }
