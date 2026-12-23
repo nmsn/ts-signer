@@ -452,6 +452,7 @@ export class SignerRuntime {
       force: options.force ?? true,
       trigger: options.trigger ?? "manual",
       now: this.getNow(),
+      replyTimeoutMs: this.config.reply_timeout_seconds * 1_000,
       signal,
       onEvent: (event) => this.handleRunEvent(event),
     });

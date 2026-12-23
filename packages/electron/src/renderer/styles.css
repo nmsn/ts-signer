@@ -275,3 +275,6 @@ h1 {
 .status-credentials { color: #e5c98b; background: #332b17; }
 .status-empty { color: #9aa1ad; background: #232831; }
 .chat-error { margin: 6px 0; padding: 8px 10px; border-left: 2px solid #f07878; border-radius: 4px; background: rgba(240, 120, 120, 0.08); color: #ffb0b0; font-size: 12px; overflow-wrap: anywhere; }
+.latest-reply { margin: 10px 0; padding: 10px; border: 1px solid #2a3140; border-radius: 6px; background: #0b0d10; }
+.latest-reply span { color: #858c98; font-size: 11px; }
+.latest-reply p { margin: 6px 0 0; color: #dfe3ea; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

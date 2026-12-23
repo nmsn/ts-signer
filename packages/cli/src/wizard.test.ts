@@ -65,6 +65,7 @@ describe("runInitWizard", () => {
       sign_at: "0 6 * * *",
       random_seconds: 30,
       sign_interval: 1,
+      reply_timeout_seconds: 60,
       chats: [
         {
           chat_id: "@daily_bot",

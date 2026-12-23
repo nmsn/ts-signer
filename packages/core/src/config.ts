@@ -59,12 +59,14 @@ const signChatSchema = z.object({
 const signAtSchema = z.string().transform((value) => parseSignAt(value));
 const randomSecondsSchema = z.number().nonnegative().default(0);
 const signIntervalSchema = z.number().nonnegative().default(1);
+const replyTimeoutSchema = z.number().int().min(5).max(300).default(60);
 
 const signerConfigV1Schema = z.object({
   version: z.literal(1),
   sign_at: signAtSchema,
   random_seconds: randomSecondsSchema,
   sign_interval: signIntervalSchema,
+  reply_timeout_seconds: replyTimeoutSchema,
   chats: z.array(signChatSchema).min(1),
 });
 
@@ -86,6 +88,7 @@ const signerConfigV2Schema = z.object({
   random_seconds: randomSecondsSchema,
   sign_interval: signIntervalSchema,
   timezone: timezoneSchema.optional(),
+  reply_timeout_seconds: replyTimeoutSchema,
   chats: z.array(signChatSchema),
 });
 

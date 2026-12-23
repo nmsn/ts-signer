@@ -145,6 +145,7 @@ describe("Electron Phase 0", () => {
     expect(result.searchResult).toEqual(["测试群组 499"]);
     expect(result.staleRejected).toBe(true);
     expect(result.savedChatName).toBe("测试群组 001");
+    expect(result.savedReplyTimeout).toBe(90);
   }, 30_000);
 
   it("filters configured chats and applies bulk actions in the renderer", async () => {
@@ -256,6 +257,11 @@ describe("Electron Phase 0", () => {
         const runId = store.beginRun(at, "manual");
         store.recordChat(runId, chat, at, at);
         store.finishRun(runId, { skipped: false, success: true, chats: [chat] }, at);
+        const replyChat = { ...chat, replies: [{ sentMessageId: 10, messageId: 12, receivedAt: at, senderId: 13, senderName: "checkin_bot", senderType: "bot" as const, replyToMessageId: 10, relation: "direct_reply" as const, text: "签到成功，获得 5 积分" }] };
+        const replyAt = new Date("2026-12-18T02:00:00.000Z");
+        const replyRun = store.beginRun(replyAt, "manual");
+        store.recordChat(replyRun, replyChat, replyAt, replyAt);
+        store.finishRun(replyRun, { skipped: false, success: true, chats: [replyChat] }, replyAt);
         const otherChat = { ...chat, chatId: "-100801", chatName: "scheduled fixture", success: false, actions: [{ action: { type: "send_text" as const, text: "签到" }, success: false, error: "CHAT_WRITE_FORBIDDEN: not enough rights" }] };
         const otherRun = store.beginRun(new Date("2026-12-17T01:00:00.000Z"), "scheduled");
         store.recordChat(otherRun, otherChat, new Date("2026-12-17T01:00:00.000Z"), new Date("2026-12-17T01:00:00.000Z"));
@@ -273,12 +279,12 @@ describe("Electron Phase 0", () => {
     const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
     await delay(500);
     const result = await callHistoryFlow(target.webSocketDebuggerUrl);
-    expect(result.total).toBe(2);
-    expect(result.filteredTotal).toBe(1);
+    expect(result.total).toBe(3);
+    expect(result.filteredTotal).toBe(2);
     expect(result.invalidFilterRejected).toBe(true);
     expect(result.chatName).toBe("history fixture");
-    expect(result.replyText).toBe("签到成功");
-    expect(result.successfulActions).toBe(1);
+    expect(result.replyText).toBe("签到成功，获得 5 积分");
+    expect(result.successfulActions).toBe(2);
     expect(result.detailRendered).toBe(true);
     expect(result.chatErrorVisible).toBe(true);
     expect(result.chartSeriesCount).toBe(2);
@@ -287,7 +293,8 @@ describe("Electron Phase 0", () => {
     expect(result.afterClear).toBe(0);
     expect(result.statsAfterClear).toBe(0);
     expect(result.chatStatus).toMatchObject({ chatId: '-100800', executedToday: false });
-    expect(result.filteredRows).toBe(1);
+    expect(result.latestReplyVisible).toBe(true);
+    expect(result.filteredRows).toBe(2);
   }, 30_000);
 
   it("starts the electron-vite development server with a live preload bridge", async () => {
@@ -777,7 +784,7 @@ async function callLogoutFlow(webSocketUrl: string): Promise<{ statusLabelBefore
   }
 }
 
-async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string }> {
+async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string; savedReplyTimeout: number }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -789,11 +796,11 @@ async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount:
       const first = await window.tsSigner.listDialogs({ limit: 100 });
       const second = await window.tsSigner.listDialogs({ limit: 100, cursor: first.nextCursor });
       const search = await window.tsSigner.listDialogs({ limit: 100, search: '测试群组 499' });
-      const config = { ...initial.config, chats: [{ chat_id: first.dialogs[0].id, name: first.dialogs[0].name, enabled: true, delete_after: null, action_interval: 1, actions: [{ type: 'send_text', text: 'hello' }] }] };
+      const config = { ...initial.config, reply_timeout_seconds: 90, chats: [{ chat_id: first.dialogs[0].id, name: first.dialogs[0].name, enabled: true, delete_after: null, action_interval: 1, actions: [{ type: 'send_text', text: 'hello' }] }] };
       const saved = await window.tsSigner.updateConfig({ expectedRevision: initial.revision, config });
       let staleRejected = false;
       try { await window.tsSigner.updateConfig({ expectedRevision: initial.revision, config }); } catch { staleRejected = true; }
-      resolve({ firstCount: first.dialogs.length, secondFirst: second.dialogs[0].name, searchResult: search.dialogs.map(dialog => dialog.name), staleRejected, savedChatName: saved.config.chats[0].name });
+      resolve({ firstCount: first.dialogs.length, secondFirst: second.dialogs[0].name, searchResult: search.dialogs.map(dialog => dialog.name), staleRejected, savedChatName: saved.config.chats[0].name, savedReplyTimeout: saved.config.reply_timeout_seconds });
     })`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Config and dialog flow timed out")), 10_000);
@@ -806,7 +813,7 @@ async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount:
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string }>;
+    }) as Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string; savedReplyTimeout: number }>;
   } finally {
     socket.close();
   }
@@ -949,7 +956,7 @@ async function callRuntimeControlFlow(webSocketUrl: string): Promise<{ initialPh
   }
 }
 
-async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean } }> {
+async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chatErrorVisible: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean }; latestReplyVisible: boolean; filteredRows: number }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -982,15 +989,16 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
       const filteredRows = document.querySelectorAll('.history-run').length;
       const detail = await window.tsSigner.getHistoryRun(page.runs[0].id);
       const stats = await window.tsSigner.getDailyStats({ from: '2026-12-18T00:00:00.000Z', to: '2026-12-19T00:00:00.000Z', timezone: 'UTC' });
-      await window.tsSigner.clearHistory();
-      const afterClear = await window.tsSigner.listHistory({});
-      const statsAfterClear = await window.tsSigner.getDailyStats({ timezone: 'UTC' });
       const current = await window.tsSigner.getConfig();
       await window.tsSigner.updateConfig({ expectedRevision: current.revision, config: { ...current.config, chats: [{ chat_id: '-100800', name: 'history fixture', enabled: true, delete_after: null, action_interval: 1, actions: [{ type: 'send_text', text: '签到' }] }] } });
       const statuses = await window.tsSigner.getChatStatuses();
       const chatStatus = statuses.find(status => status.chatId === '-100800');
+      const latestReplyVisible = chatStatus?.latestReply?.text.includes('签到成功') ?? false;
+      await window.tsSigner.clearHistory();
+      const afterClear = await window.tsSigner.listHistory({});
+      const statsAfterClear = await window.tsSigner.getDailyStats({ timezone: 'UTC' });
       await window.tsSigner.resetCheckpoint();
-      resolve({ total: all.total, filteredTotal: filtered.total, invalidFilterRejected, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chatErrorVisible, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length, chatStatus, filteredRows });
+      resolve({ total: all.total, filteredTotal: filtered.total, invalidFilterRejected, chatName: detail.chats[0].chatName, replyText: detail.chats[0].replies[0].text, successfulActions: stats[0].successfulActions, detailRendered, chatErrorVisible, chartSeriesCount, chartHasPoints, chart30DaysHasPoints, afterClear: afterClear.total, statsAfterClear: statsAfterClear.length, chatStatus, latestReplyVisible, filteredRows });
     })`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("History query flow timed out")), 10_000);
@@ -1003,7 +1011,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chatErrorVisible: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean }; filteredRows: number }>;
+    }) as Promise<{ total: number; filteredTotal: number; invalidFilterRejected: boolean; chatName: string; replyText: string; successfulActions: number; detailRendered: boolean; chatErrorVisible: boolean; chartSeriesCount: number; chartHasPoints: boolean; chart30DaysHasPoints: boolean; afterClear: number; statsAfterClear: number; chatStatus?: { chatId: string; executedToday: boolean }; latestReplyVisible: boolean; filteredRows: number }>;
   } finally {
     socket.close();
   }

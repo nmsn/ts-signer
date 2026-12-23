@@ -100,7 +100,7 @@ export class WorkspaceService {
     const configPath = path.join(workdir, "config.json");
     if (!fs.existsSync(configPath)) {
       return {
-        config: { version: 2, sign_at: "0 8 * * *", random_seconds: 0, sign_interval: 1, chats: [] },
+        config: { version: 2, sign_at: "0 8 * * *", random_seconds: 0, sign_interval: 1, reply_timeout_seconds: 60, chats: [] },
         revision: null,
       };
     }
@@ -165,6 +165,7 @@ export class WorkspaceService {
         actionStatus: null,
         confirmationStatus: null,
         error: null,
+        latestReply: null,
         finishedAt: null,
         executedToday: false,
       }));

@@ -158,3 +158,18 @@ describe("version one configuration migration", () => {
     expect(fs.readFileSync(backupPath, "utf8")).toBe(originalContents);
   });
 });
+
+describe("reply timeout", () => {
+  it("defaults to 60 seconds for v1 and v2 configs", () => {
+    const v1 = signerConfigSchema.parse({ version: 1, sign_at: "0 6 * * *", chats: [{ chat_id: 1, actions: [{ type: "send_text", text: "/checkin" }] }] });
+    const v2 = signerConfigSchema.parse({ version: 2, sign_at: "0 6 * * *", chats: [] });
+    expect(v1.reply_timeout_seconds).toBe(60);
+    expect(v2.reply_timeout_seconds).toBe(60);
+  });
+
+  it("keeps an explicit reply timeout within 5 to 300 seconds", () => {
+    expect(signerConfigSchema.parse({ version: 2, sign_at: "0 6 * * *", reply_timeout_seconds: 90, chats: [] }).reply_timeout_seconds).toBe(90);
+    expect(() => signerConfigSchema.parse({ version: 2, sign_at: "0 6 * * *", reply_timeout_seconds: 4, chats: [] })).toThrow();
+    expect(() => signerConfigSchema.parse({ version: 2, sign_at: "0 6 * * *", reply_timeout_seconds: 301, chats: [] })).toThrow();
+  });
+});

@@ -115,6 +115,13 @@ export type DailyHistoryStatFilter = {
   timezone?: string;
 };
 
+export type ChatRunReply = {
+  text: string;
+  senderName: string;
+  senderType: SignReplySenderType;
+  receivedAt: string;
+};
+
 export type ChatRunStatus = {
   chatId: string;
   runId: number | null;
@@ -122,6 +129,7 @@ export type ChatRunStatus = {
   actionStatus: "success" | "failed" | null;
   confirmationStatus: "unverified" | null;
   error: string | null;
+  latestReply: ChatRunReply | null;
   finishedAt: string | null;
   executedToday: boolean;
 };
@@ -929,17 +937,23 @@ export class SqliteSignRecordStore implements SignHistoryStore {
   getChatStatuses(chatIds: string[], at: Date, timezone?: string): ChatRunStatus[] {
     const today = formatLocalDateString(at, timezone);
     const latest = this.db.prepare(
-      `SELECT c.chat_id, r.id AS run_id, r.execution_status, c.action_status,
-              c.confirmation_status, c.error, c.finished_at
+      `SELECT c.chat_id, c.id AS chat_run_id, r.id AS run_id, r.execution_status,
+              c.action_status, c.confirmation_status, c.error, c.finished_at
        FROM sign_run_chats c
        JOIN sign_runs r ON r.id = c.run_id
        WHERE c.chat_id = ?
        ORDER BY c.finished_at DESC, c.id DESC
        LIMIT 1`,
     );
+    const latestReply = this.db.prepare(
+      `SELECT text, sender_name, sender_type, received_at
+       FROM sign_run_replies WHERE chat_run_id = ?
+       ORDER BY received_at DESC, id DESC LIMIT 1`,
+    );
     return chatIds.map((chatId) => {
       const row = latest.get(chatId) as {
         chat_id: string;
+        chat_run_id: number;
         run_id: number;
         execution_status: SignExecutionStatus;
         action_status: "success" | "failed";
@@ -955,10 +969,17 @@ export class SqliteSignRecordStore implements SignHistoryStore {
           actionStatus: null,
           confirmationStatus: null,
           error: null,
+          latestReply: null,
           finishedAt: null,
           executedToday: false,
         };
       }
+      const reply = latestReply.get(row.chat_run_id) as {
+        text: string;
+        sender_name: string;
+        sender_type: SignReplySenderType;
+        received_at: string;
+      } | undefined;
       return {
         chatId,
         runId: row.run_id,
@@ -966,6 +987,9 @@ export class SqliteSignRecordStore implements SignHistoryStore {
         actionStatus: row.action_status,
         confirmationStatus: row.confirmation_status,
         error: row.error,
+        latestReply: reply
+          ? { text: reply.text, senderName: reply.sender_name, senderType: reply.sender_type, receivedAt: reply.received_at }
+          : null,
         finishedAt: row.finished_at,
         executedToday: formatLocalDateString(new Date(row.finished_at), timezone) === today,
       };

@@ -527,7 +527,7 @@ describe("SqliteSignRecordStore chat status", () => {
     try {
       const firstRun = store.beginRun(older, "scheduled");
       store.recordChat(firstRun, { chatId: "-1001", position: 0, success: true, actions: [], replies: [] }, older, older);
-      store.recordChat(firstRun, { chatId: "-1002", position: 1, success: false, actions: [{ action: { type: "send_text" as const, text: "签到" }, success: false, error: "CHAT_WRITE_FORBIDDEN: not enough rights" }], replies: [] }, older, older);
+      store.recordChat(firstRun, { chatId: "-1002", position: 1, success: false, actions: [{ action: { type: "send_text" as const, text: "签到" }, success: false, error: "CHAT_WRITE_FORBIDDEN: not enough rights" }], replies: [{ sentMessageId: 1, messageId: 2, receivedAt: older, senderId: 9, senderName: "checkin_bot", senderType: "bot" as const, replyToMessageId: 1, relation: "direct_reply" as const, text: "签到失败：权限不足" }] }, older, older);
       store.finishRun(firstRun, { skipped: false, success: false, chats: [] }, older);
 
       const secondRun = store.beginRun(newer, "manual");
@@ -544,6 +544,7 @@ describe("SqliteSignRecordStore chat status", () => {
           actionStatus: "failed",
           confirmationStatus: "unverified",
           error: null,
+          latestReply: null,
           finishedAt: newer.toISOString(),
           executedToday: true,
         },
@@ -554,6 +555,7 @@ describe("SqliteSignRecordStore chat status", () => {
           actionStatus: "failed",
           confirmationStatus: "unverified",
           error: "1. CHAT_WRITE_FORBIDDEN: not enough rights",
+          latestReply: { text: "签到失败：权限不足", senderName: "checkin_bot", senderType: "bot", receivedAt: older.toISOString() },
           finishedAt: older.toISOString(),
           executedToday: false,
         },
@@ -564,6 +566,7 @@ describe("SqliteSignRecordStore chat status", () => {
           actionStatus: null,
           confirmationStatus: null,
           error: null,
+          latestReply: null,
           finishedAt: null,
           executedToday: false,
         },

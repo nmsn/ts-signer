@@ -46,6 +46,42 @@ afterEach(() => {
 });
 
 describe("SignerRuntime", () => {
+  it("waits for replies using the configured global timeout", async () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-runtime-reply-"));
+    workdirs.push(workdir);
+    const now = new Date("2026-12-17T08:00:00.000Z");
+    const watched: number[] = [];
+    const bridge: TelegramBridge = {
+      clearIncoming() {},
+      async sendText() { return { messageId: 42 }; },
+      async deleteMessages() {},
+      async waitForIncoming() { return []; },
+      watchIncoming(_chatId, timeoutMs) {
+        watched.push(timeoutMs);
+        return { result: Promise.resolve([]), cancel() {} };
+      },
+      async clickCallback() {},
+    };
+    const config: SignerConfig = {
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 0,
+      reply_timeout_seconds: 120,
+      chats: [{ chat_id: "@daily_bot", enabled: true, delete_after: null, action_interval: 0, actions: [{ type: "send_text", text: "签到" }] }],
+    };
+    const runtime = new SignerRuntime({ workdir, config, getNow: () => now, connect: async () => testConnection(bridge) });
+    try {
+      const handle = await runtime.runOnce();
+      await handle.result;
+      expect(watched).toEqual([120_000]);
+    } finally {
+      await runtime.close();
+    }
+  });
+});
+
+describe("SignerRuntime", () => {
   it("runs one manual round, publishes events, and holds the profile lock until close", async () => {
     const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-runtime-"));
     workdirs.push(workdir);
