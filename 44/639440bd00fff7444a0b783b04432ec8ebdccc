@@ -1,0 +1,29 @@
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_9b387605d1dd07 341
+  s_9bbb24ba12df79::t_a7e1f59265a131 390
+  s_9bbb24ba12df79::t_41ddbade94629e 389
+  s_9bbb24ba12df79::t_aa0d7f48c64097 19,39,334-340,342-348,385-388,391
+  s_9bbb24ba12df79::t_eda297cdbfd944 392
+packages/electron/src/main/quit-guard.ts
+  s_9bbb24ba12df79::t_5c47d572d8ca77 1-31,40-41,47-50
+  s_9bbb24ba12df79::t_e53fd0c897266b 32-39,42-46
+packages/electron/src/main/quit-guard.test.ts
+  s_9bbb24ba12df79::t_b3aff3e5e77685 55-78
+  s_9bbb24ba12df79::t_f0677c1d3806d0 1-54,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44639440bd00fff7444a0b783b04432ec8ebdccc",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
