@@ -57,12 +57,14 @@ const tsSignerApi = {
   },
   getConfig: (): Promise<VersionedConfig> => invoke("config:get"),
   getChatStatuses: (): Promise<ChatRunStatus[]> => invoke("chats:status"),
+  getLatestFailedChatIds: (): Promise<string[]> => invoke("chats:latest-failed"),
   updateConfig: (input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }> => invoke("config:update", input),
   listDialogs: (filter: DialogPageInput): Promise<DialogPageResult> => invoke("dialogs:list", filter),
   getRuntimeStatus: (): Promise<RuntimeSnapshot> => invoke("scheduler:get-status"),
   startScheduler: (): Promise<RuntimeSnapshot> => invoke("scheduler:start"),
   stopScheduler: (): Promise<RuntimeSnapshot> => invoke("scheduler:stop"),
   startRun: (): Promise<{ runId: number | null }> => invoke("runs:start"),
+  rerunChats: (chatIds: string[]): Promise<{ runId: number | null }> => invoke("runs:rerun-chats", chatIds),
   cancelRun: (runId: number): Promise<{ cancelled: boolean }> => invoke("runs:cancel", runId),
   onRuntimeEvent: (listener: (event: SequencedRuntimeEvent) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: SequencedRuntimeEvent) => listener(value);

@@ -7,7 +7,7 @@ import {
   protocol,
   type IpcMainInvokeEvent,
 } from "electron";
-import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient, SignerRuntime } from "@ts-signer/core";
+import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient, SignerRuntime, SqliteSignRecordStore } from "@ts-signer/core";
 import { resolve, relative, isAbsolute, sep, join } from "node:path";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -88,6 +88,7 @@ function registerIpcHandlers(): void {
 
   handleIpc("config:get", () => workspace.getConfig());
   handleIpc("chats:status", () => workspace.getChatStatuses());
+  handleIpc("chats:latest-failed", () => workspace.getLatestFailedChatIds());
 
   handleIpc("config:update", (input: unknown) => {
     if (!input || typeof input !== "object") throw new IpcError("INVALID_ARGUMENT", "Configuration update is required.");
@@ -104,6 +105,12 @@ function registerIpcHandlers(): void {
   handleIpc("scheduler:start", () => runtimeHost.startScheduler());
   handleIpc("scheduler:stop", () => runtimeHost.stopScheduler());
   handleIpc("runs:start", () => runtimeHost.startRun());
+  handleIpc("runs:rerun-chats", (chatIds: unknown) => {
+    if (!Array.isArray(chatIds) || chatIds.length === 0 || chatIds.some((chatId) => typeof chatId !== "string" || !chatId.trim())) {
+      throw new IpcError("INVALID_ARGUMENT", "At least one chat ID is required.");
+    }
+    return runtimeHost.rerunChats(chatIds.map((chatId) => chatId.trim()));
+  });
   handleIpc("runs:cancel", (runId: unknown) => {
     if (!Number.isInteger(runId) || Number(runId) < 1) throw new IpcError("INVALID_ARGUMENT", "Run ID must be a positive integer.");
     return { cancelled: runtimeHost.cancelRun(Number(runId)) };
@@ -328,7 +335,7 @@ app.whenReady().then(async () => {
   });
   authSessions.subscribe((event) => mainWindow?.webContents.send("auth:event", event));
   runtimeHost = new RuntimeHost(() => process.env.TS_SIGNER_SMOKE_FAKE_RUNTIME === "1"
-    ? createSmokeRuntime()
+    ? createSmokeRuntime(workspace.getSettings().activeWorkdir)
     : new SignerRuntime({ workdir: workspace.getSettings().activeWorkdir, config: workspace.getConfig().config }));
   runtimeHost.subscribe((event) => mainWindow?.webContents.send("runtime:event", event));
   quitGuard = new QuitGuard({
@@ -356,20 +363,39 @@ app.whenReady().then(async () => {
   });
 });
 
-function createSmokeRuntime(): RuntimePort {
+function createSmokeRuntime(workdir: string): RuntimePort {
   const listeners = new Set<(event: unknown) => void>();
   let status = { phase: "idle", account: null, nextRunAt: null, activeRun: null, lastRun: null, errorCode: null } as import("@ts-signer/core").RuntimeStatus;
   const publish = () => { for (const listener of listeners) listener({ type: "runtime-status", status }); };
+  const persistRerun = (chatIds: string[]) => {
+    const store = new SqliteSignRecordStore(workdir);
+    try {
+      const at = new Date();
+      const runId = store.beginRun(at, "manual");
+      const chats = chatIds.map((chatId, position) => ({ chatId, position, success: true, actions: [{ action: { type: "send_text" as const, text: "签到" }, success: true }], replies: [] }));
+      for (const chat of chats) store.recordChat(runId, chat, at, at);
+      store.finishRun(runId, { skipped: false, success: true, chats }, at, { advanceCheckpoint: false });
+      return runId;
+    } finally { store.close(); }
+  };
   return {
     getStatus: () => status,
     subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
     startScheduler: async () => { status = { ...status, phase: "scheduled" }; publish(); },
     stopScheduler: async () => { status = { ...status, phase: "idle" }; publish(); },
     runOnce: async () => {
-      status = { ...status, phase: "running", activeRun: { runId: 42, trigger: "manual", currentChatId: "-100001", completedChats: 0, totalChats: 1, cancelRequested: false } };
+      const runId = 42;
+      status = { ...status, phase: "running", activeRun: { runId, trigger: "manual", currentChatId: "-100001", completedChats: 0, totalChats: 1, cancelRequested: false } };
       publish();
-      for (const listener of listeners) listener({ type: "run-started", runId: 42, trigger: "manual", startedAt: new Date(), chatCount: 1 });
-      return { runId: 42, result: new Promise(() => {}) };
+      for (const listener of listeners) listener({ type: "run-started", runId, trigger: "manual", startedAt: new Date(), chatCount: 1 });
+      return { runId, result: new Promise(() => {}) };
+    },
+    rerunChats: async (chatIds: string[]) => {
+      const runId = persistRerun(chatIds);
+      status = { ...status, phase: "running", activeRun: { runId, trigger: "manual", currentChatId: chatIds[0] ?? null, completedChats: 0, totalChats: chatIds.length, cancelRequested: false } };
+      publish();
+      for (const listener of listeners) listener({ type: "run-started", runId, trigger: "manual", startedAt: new Date(), chatCount: chatIds.length });
+      return { runId, result: new Promise(() => {}) };
     },
     cancelRun: (runId) => {
       if (status.activeRun?.runId !== runId) return false;

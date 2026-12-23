@@ -45,6 +45,15 @@ describe("RuntimeHost", () => {
     expect(runtime.cancelRun).toHaveBeenCalledWith(73);
   });
 
+  it("reruns selected chats through the active runtime", async () => {
+    const runtime = fakeRuntime();
+    runtime.rerunChats = vi.fn(async (chatIds: string[]) => ({ runId: 74, result: Promise.resolve({ success: true, chatIds }) }));
+    const host = new RuntimeHost(() => runtime);
+
+    await expect(host.rerunChats(["-1001", "-1002"])).resolves.toEqual({ runId: 74 });
+    expect(runtime.rerunChats).toHaveBeenCalledWith(["-1001", "-1002"]);
+  });
+
   it("closes the profile runtime before switching to another one", async () => {
     const runtime = fakeRuntime();
     const host = new RuntimeHost(() => runtime);

@@ -192,6 +192,62 @@ describe("Electron Phase 0", () => {
     expect(result.sentBadge).toBe("已发送 · 未验证结果");
   }, 30_000);
 
+  it("reruns only the latest failed chats and leaves the checkpoint unchanged", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-rerun-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-rerun-data-");
+    const at = new Date("2026-12-20T01:00:00.000Z");
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        const older = store.beginRun(new Date("2026-12-19T01:00:00.000Z"), "scheduled");
+        store.recordChat(older, { chatId: "-1001", chatName: "older failed group", position: 0, success: false, actions: [], replies: [] }, new Date("2026-12-19T01:00:00.000Z"), new Date("2026-12-19T01:00:00.000Z"));
+        store.finishRun(older, { skipped: false, success: false, chats: [] }, new Date("2026-12-19T01:00:00.000Z"));
+        const latest = store.beginRun(at, "scheduled");
+        store.recordChat(latest, { chatId: "-1002", chatName: "latest failed group", position: 0, success: false, actions: [], replies: [] }, at, at);
+        store.recordChat(latest, { chatId: "-1003", chatName: "latest ok group", position: 1, success: true, actions: [], replies: [] }, at, at);
+        store.finishRun(latest, { skipped: false, success: false, chats: [] }, at);
+        store.markSigned(at, "UTC");
+      } finally { store.close(); }
+    });
+    await fs.writeFile(path.join(workdir, "config.json"), JSON.stringify({
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 1,
+      timezone: "UTC",
+      chats: [
+        { chat_id: "-1001", name: "older failed group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+        { chat_id: "-1002", name: "latest failed group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+        { chat_id: "-1003", name: "latest ok group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+      ],
+    }));
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_AUTH: "1", TS_SIGNER_SMOKE_FAKE_RUNTIME: "1" },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(600);
+    const result = await callRerunFlow(target.webSocketDebuggerUrl);
+    expect(result.failedChatIds).toEqual(["-1002"]);
+    expect(result.rerunAllLabel).toContain("1");
+    expect(result.singleRunId).toBeGreaterThan(2);
+    expect(result.allRunId).toBeGreaterThan(result.singleRunId);
+    expect(result.historyCount).toBe(4);
+    terminateProcessTree(child, "SIGTERM");
+    await new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    const store = new SqliteSignRecordStore(workdir);
+    try {
+      expect(store.load().last_signed_at).toBe(at.toISOString());
+      expect(store.listRuns(2).map((run) => run.chats.map((chat) => chat.chatId))).toEqual([
+        ["-1002"],
+        ["-1002"],
+      ]);
+    } finally { store.close(); }
+  }, 30_000);
+
   it("virtualizes a 500-chat configuration and moves the rendered window on scroll", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-virtual-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-virtual-data-");
@@ -878,6 +934,56 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string; sentBadge: string }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callRerunFlow(webSocketUrl: string): Promise<{ failedChatIds: string[]; rerunAllLabel: string; singleRunId: number; allRunId: number; historyCount: number }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        await waitFor(() => document.querySelector('.rerun-all'));
+        const failedChatIds = await window.tsSigner.getLatestFailedChatIds();
+        const rerunAll = document.querySelector('.rerun-all');
+        const rerunAllLabel = rerunAll?.textContent ?? '';
+        const initialHistory = await window.tsSigner.listHistory({ limit: 10 });
+        const rerunChat = [...document.querySelectorAll('.chat-row')].find(row => row.textContent?.includes('latest failed group'))?.querySelector('.rerun-chat');
+        rerunChat?.click();
+        await waitFor(async () => (await window.tsSigner.listHistory({ limit: 10 })).total === initialHistory.total + 1);
+        await waitFor(async () => Boolean((await window.tsSigner.getRuntimeStatus()).status.activeRun));
+        const singleRunId = (await window.tsSigner.getRuntimeStatus()).status.activeRun?.runId;
+        if (!singleRunId) throw new Error('Single rerun did not become active');
+        await window.tsSigner.cancelRun(singleRunId);
+        await waitFor(async () => !(await window.tsSigner.getRuntimeStatus()).status.activeRun);
+        rerunAll?.click();
+        await waitFor(async () => (await window.tsSigner.listHistory({ limit: 10 })).total === initialHistory.total + 2);
+        await waitFor(async () => Boolean((await window.tsSigner.getRuntimeStatus()).status.activeRun));
+        const allRunId = (await window.tsSigner.getRuntimeStatus()).status.activeRun?.runId;
+        if (!allRunId) throw new Error('Bulk rerun did not become active');
+        await window.tsSigner.cancelRun(allRunId);
+        const history = await window.tsSigner.listHistory({ limit: 10 });
+        resolve({ failedChatIds, rerunAllLabel, singleRunId, allRunId, historyCount: history.total });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Rerun flow timed out")), 15_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ failedChatIds: string[]; rerunAllLabel: string; singleRunId: number; allRunId: number; historyCount: number }>;
   } finally {
     socket.close();
   }

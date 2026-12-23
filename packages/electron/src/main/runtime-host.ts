@@ -13,6 +13,7 @@ export type RuntimePort = {
   startScheduler(): Promise<void>;
   stopScheduler(): Promise<void>;
   runOnce(options?: { force?: boolean; trigger?: "scheduled" | "manual" }): Promise<{ runId: number | null; result: Promise<unknown> }>;
+  rerunChats(chatIds: string[]): Promise<{ runId: number | null; result: Promise<unknown> }>;
   cancelRun(runId?: number): boolean;
   reloadConfig(config: SignerConfig): void;
   close(): Promise<void>;
@@ -61,6 +62,12 @@ export class RuntimeHost {
 
   async startRun(): Promise<{ runId: number | null }> {
     const handle = await this.ensureRuntime().runOnce({ force: true, trigger: "manual" });
+    void handle.result.catch(() => {});
+    return { runId: handle.runId };
+  }
+
+  async rerunChats(chatIds: string[]): Promise<{ runId: number | null }> {
+    const handle = await this.ensureRuntime().rerunChats(chatIds);
     void handle.result.catch(() => {});
     return { runId: handle.runId };
   }

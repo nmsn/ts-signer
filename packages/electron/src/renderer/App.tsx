@@ -34,6 +34,7 @@ export function App() {
   const [statsDays, setStatsDays] = useState<7 | 30>(7);
   const [statsChatId, setStatsChatId] = useState("");
   const [chatStatuses, setChatStatuses] = useState<Record<string, ChatRunStatus>>({});
+  const [latestFailedChatIds, setLatestFailedChatIds] = useState<string[]>([]);
   const [chatFilter, setChatFilter] = useState<"all" | "failed" | "unconfirmed" | "disabled">("all");
   const [selectedChats, setSelectedChats] = useState<Set<string>>(new Set());
   const [detailChatId, setDetailChatId] = useState<string>();
@@ -273,10 +274,25 @@ export function App() {
 
   async function loadChatStatuses() {
     try {
-      const statuses = await window.tsSigner.getChatStatuses();
+      const [statuses, failedChatIds] = await Promise.all([
+        window.tsSigner.getChatStatuses(),
+        window.tsSigner.getLatestFailedChatIds(),
+      ]);
       setChatStatuses(Object.fromEntries(statuses.map((status) => [status.chatId, status])));
+      setLatestFailedChatIds(failedChatIds);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  async function rerunChats(chatIds: string[]) {
+    if (chatIds.length === 0 || runtimeSnapshot?.status.activeRun) return;
+    try {
+      const started = await window.tsSigner.rerunChats(chatIds);
+      if (started.runId) setAuthStatus(`重跑已启动：#${started.runId}（${chatIds.length} 个群）`);
+      setError(undefined);
+    } catch (rerunError) {
+      setError(rerunError instanceof Error ? rerunError.message : String(rerunError));
     }
   }
 
@@ -493,9 +509,9 @@ export function App() {
         </div>
         {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
         {config && config.chats.length > 0 && <div className="configured-chats">
-          <div className="configured-chats-heading"><h3>已配置群组</h3><div className="chat-filters" role="group" aria-label="群组筛选">
+          <div className="configured-chats-heading"><h3>已配置群组</h3><div className="chat-heading-actions"><div className="chat-filters" role="group" aria-label="群组筛选">
             {([["all", "全部"], ["failed", "失败"], ["unconfirmed", "未验证结果"], ["disabled", "已停用"]] as const).map(([value, label]) => <button type="button" key={value} className={chatFilter === value ? "active" : ""} onClick={() => setChatFilter(value)}>{label}</button>)}
-          </div></div>
+          </div><button type="button" className="rerun-all" aria-label="一键重跑所有失败" disabled={busy || Boolean(runtimeSnapshot?.status.activeRun) || latestFailedChatIds.length === 0} onClick={() => void rerunChats(latestFailedChatIds)}>一键重跑所有失败{latestFailedChatIds.length > 0 ? `（${latestFailedChatIds.length}）` : ""}</button></div></div>
           {selectedChats.size > 0 && <div className="bulk-toolbar" role="toolbar" aria-label="批量操作">
             <span>已选 {selectedChats.size} 个群组</span>
             <button type="button" onClick={() => applyBulkEnabled(true)}>批量启用</button>
@@ -519,6 +535,7 @@ export function App() {
                 <span className={`chat-badge ${failed ? "badge-failed" : status ? "badge-success" : "badge-idle"}`}>{failed ? "失败" : status ? "动作成功" : "无记录"}</span>
                 <span className={`chat-badge ${status ? "badge-unverified" : "badge-idle"}`} title="当前版本只确认消息已发出，不判断签到结果">{status ? "已发送 · 未验证结果" : "待运行"}</span>
                 <label className="chat-enabled"><input type="checkbox" checked={chat.enabled !== false} onChange={(event) => updateChat(index, { enabled: event.target.checked })} />启用</label>
+                {failed && <button type="button" className="rerun-chat" aria-label={`重跑 ${chat.name ?? chat.chat_id}`} disabled={busy || Boolean(runtimeSnapshot?.status.activeRun)} onClick={() => void rerunChats([chatId])}>重跑</button>}
                 <button type="button" onClick={() => setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) })}>移除</button>
               </div>;
             })}

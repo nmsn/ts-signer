@@ -218,4 +218,26 @@ describe("WorkspaceService", () => {
       expect.objectContaining({ chatId: "-1002", runId: null, executedToday: false }),
     ]);
   });
+
+  it("returns failed chat IDs from only the latest run", async () => {
+    const userDataPath = tempDirectory();
+    const workdir = tempDirectory();
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: workdir });
+    await withWorkdirLock(workdir, () => {
+      const store = new SqliteSignRecordStore(workdir);
+      try {
+        const olderAt = new Date("2026-12-19T01:00:00.000Z");
+        const older = store.beginRun(olderAt, "scheduled");
+        store.recordChat(older, { chatId: "-1001", position: 0, success: false, actions: [], replies: [] }, olderAt, olderAt);
+        store.finishRun(older, { skipped: false, success: false, chats: [] }, olderAt);
+        const latestAt = new Date("2026-12-20T01:00:00.000Z");
+        const latest = store.beginRun(latestAt, "scheduled");
+        store.recordChat(latest, { chatId: "-1002", position: 0, success: false, actions: [], replies: [] }, latestAt, latestAt);
+        store.recordChat(latest, { chatId: "-1003", position: 1, success: true, actions: [], replies: [] }, latestAt, latestAt);
+        store.finishRun(latest, { skipped: false, success: false, chats: [] }, latestAt);
+      } finally { store.close(); }
+    });
+
+    await expect(workspace.getLatestFailedChatIds()).resolves.toEqual(["-1002"]);
+  });
 });

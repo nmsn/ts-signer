@@ -35,12 +35,14 @@ declare global {
       onAuthEvent(listener: (event: AuthEvent) => void): () => void;
       getConfig(): Promise<VersionedConfig>;
       getChatStatuses(): Promise<ChatRunStatus[]>;
+      getLatestFailedChatIds(): Promise<string[]>;
       updateConfig(input: ConfigUpdateInput): Promise<{ config: VersionedConfig["config"]; revision: string }>;
       listDialogs(filter: DialogPageInput): Promise<DialogPageResult>;
       getRuntimeStatus(): Promise<RuntimeSnapshot>;
       startScheduler(): Promise<RuntimeSnapshot>;
       stopScheduler(): Promise<RuntimeSnapshot>;
       startRun(): Promise<{ runId: number | null }>;
+      rerunChats(chatIds: string[]): Promise<{ runId: number | null }>;
       cancelRun(runId: number): Promise<{ cancelled: boolean }>;
       onRuntimeEvent(listener: (event: SequencedRuntimeEvent) => void): () => void;
       listHistory(filter?: HistoryFilterInput): Promise<HistoryPageResult>;

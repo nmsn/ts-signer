@@ -247,6 +247,9 @@ h1 {
 .chat-filters button { padding: 6px 10px; font-size: 11px; }
 .chat-filters button.active { border-color: #5d68d8; background: #22284a; color: #dfe2ff; }
 .bulk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #333a58; border-radius: 8px; background: #151a2c; color: #b8c0e8; font-size: 12px; }
+.chat-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rerun-all, .rerun-chat { border-color: #5b4a8a; color: #d9c9ff; background: #1b1730; }
+.rerun-all:disabled, .rerun-chat:disabled { opacity: 0.45; }
 .bulk-toolbar input { flex: 1; min-width: 160px; padding: 7px 9px; border: 1px solid #30343d; border-radius: 6px; color: #e9ebef; background: #0b0d10; }
 .chat-table { overflow: auto; border: 1px solid #252932; border-radius: 8px; }
 .chat-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px; border-bottom: 1px solid #20242b; }

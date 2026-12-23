@@ -175,6 +175,12 @@ export class WorkspaceService {
     );
   }
 
+  async getLatestFailedChatIds(): Promise<string[]> {
+    const workdir = this.getSettings().activeWorkdir;
+    if (!fs.existsSync(workdirPaths(workdir).history)) return [];
+    return this.withHistoryStore(workdir, (store) => store.getLatestFailedChatIds());
+  }
+
   async clearHistory(): Promise<void> {
     const workdir = this.getSettings().activeWorkdir;
     if (!fs.existsSync(workdirPaths(workdir).history)) return;
