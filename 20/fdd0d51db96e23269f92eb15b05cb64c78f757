@@ -1,0 +1,27 @@
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_e9c07e3b7ec973 88
+  s_9bbb24ba12df79::t_f06a52a71b8cda 18
+packages/electron/src/main/history-filter.test.ts
+  s_9bbb24ba12df79::t_f06a52a71b8cda 37-38
+  s_9bbb24ba12df79::t_36cd2ba91e1141 39
+  s_9bbb24ba12df79::t_7595e560c3f080 1-36,40-41
+packages/electron/src/main/history-filter.ts
+  s_9bbb24ba12df79::t_36cd2ba91e1141 4
+  s_9bbb24ba12df79::t_7595e560c3f080 1-3,5-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "20fdd0d51db96e23269f92eb15b05cb64c78f757",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
