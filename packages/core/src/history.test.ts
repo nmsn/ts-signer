@@ -570,3 +570,33 @@ describe("SqliteSignRecordStore chat status", () => {
     }
   });
 });
+
+describe("SqliteSignRecordStore empty history files", () => {
+  it("treats a zero-byte history database as not yet initialized when opened read-only", () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-empty-history-"));
+    workdirs.push(workdir);
+    const paths = workdirPaths(workdir);
+    fs.mkdirSync(paths.root, { recursive: true });
+    fs.writeFileSync(paths.history, "");
+
+    expect(() => new SqliteSignRecordStore(workdir, { readOnly: true })).toThrowError(
+      expect.objectContaining({ code: "HISTORY_WRITE_LOCK_REQUIRED" }),
+    );
+  });
+
+  it("initializes a zero-byte history database when opened for writing", () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-empty-history-write-"));
+    workdirs.push(workdir);
+    const paths = workdirPaths(workdir);
+    fs.mkdirSync(paths.root, { recursive: true });
+    fs.writeFileSync(paths.history, "");
+
+    const store = new SqliteSignRecordStore(workdir);
+    try {
+      expect(store.load()).toEqual({ last_signed_date: null, last_signed_at: null });
+      expect(store.queryRuns({}).total).toBe(0);
+    } finally {
+      store.close();
+    }
+  });
+});

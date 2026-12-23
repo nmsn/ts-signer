@@ -299,6 +299,9 @@ export class SqliteSignRecordStore implements SignHistoryStore {
     if (options.readOnly && !fs.existsSync(paths.history)) {
       throw new HistoryStoreNotFoundError(workdir);
     }
+    if (options.readOnly && fs.statSync(paths.history).size === 0) {
+      throw new HistoryStoreWriteLockRequiredError(workdir);
+    }
     if (!options.readOnly) {
       fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
     }
@@ -317,9 +320,18 @@ export class SqliteSignRecordStore implements SignHistoryStore {
         this.db.close();
         throw new Error(`Unsupported history database version: ${version}`);
       }
-      const state = this.db
-        .prepare("SELECT singleton FROM sign_state WHERE singleton = 1")
-        .get();
+      let state: unknown;
+      try {
+        state = this.db
+          .prepare("SELECT singleton FROM sign_state WHERE singleton = 1")
+          .get();
+      } catch (error) {
+        if (error instanceof Error && /no such table/i.test(error.message)) {
+          this.db.close();
+          throw new HistoryStoreWriteLockRequiredError(workdir);
+        }
+        throw error;
+      }
       if (version !== 2 || !state) {
         this.db.close();
         throw new HistoryStoreWriteLockRequiredError(workdir);
