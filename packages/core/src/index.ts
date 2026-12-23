@@ -55,6 +55,7 @@ export {
   type RunFilter,
   type DailyHistoryStat,
   type DailyHistoryStatFilter,
+  type ChatRunStatus,
   type SignHistoryReply,
   type SignExecutionStatus,
   type SignReplySenderType,

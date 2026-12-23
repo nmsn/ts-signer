@@ -115,6 +115,16 @@ export type DailyHistoryStatFilter = {
   timezone?: string;
 };
 
+export type ChatRunStatus = {
+  chatId: string;
+  runId: number | null;
+  executionStatus: SignExecutionStatus | null;
+  actionStatus: "success" | "failed" | null;
+  confirmationStatus: "unverified" | null;
+  finishedAt: string | null;
+  executedToday: boolean;
+};
+
 export class HistoryStoreWriteLockRequiredError extends Error {
   readonly code = "HISTORY_WRITE_LOCK_REQUIRED";
 
@@ -151,6 +161,7 @@ export interface SignHistoryStore extends SignRecordStore {
   queryRuns(filter?: RunFilter): SignHistoryPage;
   getRun(runId: number): SignHistoryRun | null;
   getDailyStats(filter?: DailyHistoryStatFilter): DailyHistoryStat[];
+  getChatStatuses(chatIds: string[], at: Date, timezone?: string): ChatRunStatus[];
   recoverInterruptedRuns(at: Date): number;
   clearHistory(): void;
   resetCheckpoint(): void;
@@ -863,6 +874,49 @@ export class SqliteSignRecordStore implements SignHistoryStore {
     return [...byDate.values()]
       .sort((left, right) => left.date.localeCompare(right.date))
       .map(({ runsSeen: _runs, chatsSeen: _chats, actionsSeen: _actions, ...stat }) => stat);
+  }
+
+  getChatStatuses(chatIds: string[], at: Date, timezone?: string): ChatRunStatus[] {
+    const today = formatLocalDateString(at, timezone);
+    const latest = this.db.prepare(
+      `SELECT c.chat_id, r.id AS run_id, r.execution_status, c.action_status,
+              c.confirmation_status, c.finished_at
+       FROM sign_run_chats c
+       JOIN sign_runs r ON r.id = c.run_id
+       WHERE c.chat_id = ?
+       ORDER BY c.finished_at DESC, c.id DESC
+       LIMIT 1`,
+    );
+    return chatIds.map((chatId) => {
+      const row = latest.get(chatId) as {
+        chat_id: string;
+        run_id: number;
+        execution_status: SignExecutionStatus;
+        action_status: "success" | "failed";
+        confirmation_status: "unverified";
+        finished_at: string;
+      } | undefined;
+      if (!row) {
+        return {
+          chatId,
+          runId: null,
+          executionStatus: null,
+          actionStatus: null,
+          confirmationStatus: null,
+          finishedAt: null,
+          executedToday: false,
+        };
+      }
+      return {
+        chatId,
+        runId: row.run_id,
+        executionStatus: row.execution_status,
+        actionStatus: row.action_status,
+        confirmationStatus: row.confirmation_status,
+        finishedAt: row.finished_at,
+        executedToday: formatLocalDateString(new Date(row.finished_at), timezone) === today,
+      };
+    });
   }
 
   recoverInterruptedRuns(at: Date): number {

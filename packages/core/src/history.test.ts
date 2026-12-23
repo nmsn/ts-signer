@@ -515,3 +515,58 @@ describe("SqliteSignRecordStore history maintenance", () => {
     }
   });
 });
+
+describe("SqliteSignRecordStore chat status", () => {
+  it("returns the latest run result for each requested chat", () => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-signer-chat-status-"));
+    workdirs.push(workdir);
+    const store = new SqliteSignRecordStore(workdir);
+    const older = new Date("2026-12-17T08:00:00.000Z");
+    const newer = new Date("2026-12-18T08:00:00.000Z");
+
+    try {
+      const firstRun = store.beginRun(older, "scheduled");
+      store.recordChat(firstRun, { chatId: "-1001", position: 0, success: true, actions: [], replies: [] }, older, older);
+      store.recordChat(firstRun, { chatId: "-1002", position: 1, success: false, actions: [], replies: [] }, older, older);
+      store.finishRun(firstRun, { skipped: false, success: false, chats: [] }, older);
+
+      const secondRun = store.beginRun(newer, "manual");
+      store.recordChat(secondRun, { chatId: "-1001", position: 0, success: false, actions: [], replies: [] }, newer, newer);
+      store.finishRun(secondRun, { skipped: false, success: false, chats: [] }, newer);
+
+      const statuses = store.getChatStatuses(["-1001", "-1002", "-1003"], newer);
+
+      expect(statuses).toEqual([
+        {
+          chatId: "-1001",
+          runId: secondRun,
+          executionStatus: "failed",
+          actionStatus: "failed",
+          confirmationStatus: "unverified",
+          finishedAt: newer.toISOString(),
+          executedToday: true,
+        },
+        {
+          chatId: "-1002",
+          runId: firstRun,
+          executionStatus: "failed",
+          actionStatus: "failed",
+          confirmationStatus: "unverified",
+          finishedAt: older.toISOString(),
+          executedToday: false,
+        },
+        {
+          chatId: "-1003",
+          runId: null,
+          executionStatus: null,
+          actionStatus: null,
+          confirmationStatus: null,
+          finishedAt: null,
+          executedToday: false,
+        },
+      ]);
+    } finally {
+      store.close();
+    }
+  });
+});
