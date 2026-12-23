@@ -1,0 +1,32 @@
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_76fa5a5d563997 259,283,965-967,993,1006
+packages/core/src/store.ts
+  s_9bbb24ba12df79::t_e2405cf551ef00 124,933,947,957,968
+  s_9bbb24ba12df79::t_8307d8aaf8f702 255
+  s_9bbb24ba12df79::t_daeb6e82fadd40 256-287,291-292,294-295
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_e2405cf551ef00 167
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_d5f6996a2d36ec 553,569
+packages/core/src/history.test.ts
+  s_9bbb24ba12df79::t_d3a263fe6fcfa1 530,546,556,566
+  s_9bbb24ba12df79::t_43c01019518d17 606-637
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_d5f6996a2d36ec 277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "af373681b3a4757360c579744704670f17219351",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
