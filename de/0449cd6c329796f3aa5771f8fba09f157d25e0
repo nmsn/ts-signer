@@ -1,0 +1,27 @@
+packages/core/src/store.ts
+  s_9bbb24ba12df79::t_b6cb4fb33a5109 118-122,124-127
+  s_9bbb24ba12df79::t_9b949bf0c69fcc 879-882,884-895,897-904,906-914,916-921
+  s_9bbb24ba12df79::t_2fe8f941bd7d74 164
+  s_9bbb24ba12df79::t_ae6f4fff674a64 123,883,896,905,915
+packages/core/src/index.ts
+  s_9bbb24ba12df79::t_2fe8f941bd7d74 58
+packages/core/src/history.test.ts
+  s_9bbb24ba12df79::t_2e272914076579 518-544,546-553,555-562,564-572
+  s_9bbb24ba12df79::t_ae6f4fff674a64 545,554,563
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "de0449cd6c329796f3aa5771f8fba09f157d25e0",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
