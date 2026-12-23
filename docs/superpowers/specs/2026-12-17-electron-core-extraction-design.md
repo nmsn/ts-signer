@@ -116,6 +116,7 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 | `getStatus()` / `subscribe()` | 返回状态快照，订阅结构化事件并返回解除订阅函数 |
 | `startScheduler()` / `stopScheduler()` | 幂等启停定时循环，启动后做一次当前检查，停止时唤醒计时等待，正在执行的轮次可继续完成 |
 | `runOnce()` | 强制执行一整轮，轮次建立后返回 `runId` 和完成结果的等待句柄。CLI 等待完成，Electron main 只把 `runId` 和后续事件传到窗口 |
+| `rerunChats(chatIds)` | 只执行指定群，作为独立手动轮次；始终绕过「今日已签到」，且不推进检查点 |
 | `cancelRun(runId)` | 请求取消当前轮次，已完成或身份不符的轮次返回明确结果 |
 | `reloadConfig()` / `close()` | 应用通过校验的配置快照，结束窗口或命令的资源使用并释放锁 |
 
@@ -193,7 +194,8 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 | `dialogs:list` | 有限数量的对话摘要与继续加载标识 |
 | `config:get`、`config:update` | 读取配置和版本标识，更新时校验字段与基准版本，拒绝过期编辑 |
 | `scheduler:get-status`、`scheduler:start`、`scheduler:stop` | 获取状态快照、最近诊断和最新事件序号，并启停调度 |
-| `runs:start`、`runs:cancel` | 立即运行返回 `runId`，指定 `runId` 请求取消 |
+| `runs:start`、`runs:rerun-chats`、`runs:cancel` | 立即运行或按群重跑返回 `runId`，指定 `runId` 请求取消 |
+| `chats:status`、`chats:latest-failed` | 每群最近一次结果；最近一轮运行中动作失败的群 ID |
 | `history:list`、`history:get`、`stats:daily` | 分页摘要、单轮详情、按日聚合 |
 | `history:clear`、`history:reset-checkpoint` | main 确认当前档案与范围，执行 §2.4.5 的独立操作 |
 | `auth:prompt`、`auth:status`、`runtime:event` | main 向当前可信窗口推送状态和诊断 |
@@ -229,7 +231,7 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 | Phase 0 技术验证 | 完成。建立 Electron main/preload/React shell，锁定 Electron/Vite 版本和原生依赖解析，加入 v1 config/state fixtures | pnpm build、Electron typecheck、51 项测试和 macOS package smoke 通过。electron-vite 开发态与本机 arm64 app 均能调用 main/preload，core 可读历史和初始化 MTCute session。macOS 产物未签名，只用于本机验证 |
 | Phase 1 共用 core | 已完成。接入 profile 锁、runtime、认证回调、配置 v2、SQLite v2、action/history/stats 查询，并将 CLI run/run-once 改为 runtime 适配 | CLI build/test 通过。同 profile 双进程互斥，取消/中断保留已提交结果，v1 数据可读，清理操作按 §2.4.5 验证 |
 | Phase 2 桌面首版 | 完成登录、群组、调度、日志、历史和动作折线图，制作 macOS arm64 安装包 | 用临时 workdir 或专用档案走完整链路。大量群组可搜索、筛选、滚动。安装包重启后仍可打开历史，各页面的数值与查询结果一致 |
-| Phase 3 后续能力 | 单独确认回复规则、积分、按群重跑与后台分发体验 | 用代表性回复样本定义确认口径，为分发和后台功能分别建立可复现的验收步骤 |
+| Phase 3 后续能力 | 回复确认规则暂缓；按群重跑已完成第一版；积分与后台分发体验待做 | 回复确认需代表性样本；重跑已按公开链路验收，积分和分发需分别建立验收步骤 |
 
 Phase 1 和 Phase 2 至少覆盖以下场景。
 
@@ -240,3 +242,5 @@ Phase 1 和 Phase 2 至少覆盖以下场景。
 Phase 0 桌面壳与 Phase 1 core 共用层已完成。Phase 2 第一条切片已通过测试：main 持久化 workdir/profile 设置，preload 按 `settings:get`、`accounts:list`、`accounts:select` 暴露白名单方法并返回带稳定 `code` 的错误，renderer 展示档案选择器和当前数据目录。评审修复已覆盖：`close()` 与在途连接竞争导致的资源泄漏、调度冲突与认证失败处理、`runOnce` 的 `runId` 句柄、动作结果未知状态、SDK 调用前的目标校验、IPC 通道与错误码，以及 CLI 回归测试。接下来接入档案创建与登录、配置/群组编辑、调度控制、实时日志、历史和图表。CLI 继续作为共享数据和签到行为的回归入口。
 
 Phase 2 后续进度：档案创建与切换、登录挑战（含验证码重试和 2FA）、档案登出（先停 runtime、取消登录，再在 profile 锁内撤销 session）、配置读取/保存与 revision 冲突保护、对话游标分页/搜索、群组选择和配置保留、群组筛选（失败/未确认/已停用）、每群最近一次动作结果与「今日未执行」提示、批量选群启停与应用动作、群组详情抽屉、基于 TanStack Virtual 的虚拟列表、历史时间/触发方式/群组/结果筛选、调度启停、手动运行/取消、main 事件序号与 renderer 快照恢复、历史分页/详情、按日动作统计折线图、独立历史清理/检查点重置及 workdir/签到参数/群组动作设置均已实现。Electron smoke 通过模拟认证、500 项对话、假 runtime 和临时 SQLite 历史库验证公开 IPC 链路。macOS arm64 未签名本地产物已生成于 `packages/electron/release/mac-arm64/ts-signer.app`，打包 smoke 通过；发布签名、公证和专用 Telegram 测试档案端到端验收仍待完成。真实账号验收已用现有 session 完成：安装包手动运行向测试群发送「签到」成功，历史、按日统计与群组最近状态一致，重启后历史仍可读；期间修复了 0 字节历史库在只读打开时报 `SQLITE_ERROR` 的问题，改为在 profile 锁内初始化。
+
+Phase 3 重跑进度：core 的 `signOnce` 支持指定群与显式检查点开关，`SignerRuntime.rerunChats(chatIds)` 以独立手动轮次执行并拒绝并发；SQLite 新增「最近一轮失败群」查询，`finishRun` 可跳过检查点更新。Electron 暴露 `runs:rerun-chats` 与 `chats:latest-failed`，群组页提供单群「重跑」和「一键重跑所有失败」，范围限定当前档案最近一轮动作失败的群。完整公开链路 smoke 已验证：单群与一键重跑分别新增独立历史，只含最近一轮失败群，原有检查点保持不变。回复确认规则继续暂缓，当前口径为「发送成功即成功，结果未验证」。
