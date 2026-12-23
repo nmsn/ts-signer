@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_a5c7cb9a980126 119,197-198,234,245-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "42fd58ce31e2aaaefda4f126177703d4d71b5412",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
