@@ -1,0 +1,49 @@
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_fb9b914f8dbc28 244-266
+  s_9bbb24ba12df79::t_0c4b1802ddad5d 270-272
+  s_9bbb24ba12df79::t_0d7f9d0c3c29b3 267-269
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_712ee35222419d 187-220
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_4a74bd7e9d2139 7,35-39,92,122,147-148,150,175-176,178,272-313,339-341,373
+  s_9bbb24ba12df79::t_0d7f9d0c3c29b3 1-2,40,314-321,501-504,507,519-520
+  s_9bbb24ba12df79::t_2d9df5df6cf044 489-500,505-506,508-518,521-522,556-569
+  s_9bbb24ba12df79::t_0c4b1802ddad5d 41,348,350-358,366-372,537-543
+  s_9bbb24ba12df79::t_5ca9e93d4563b5 374
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_ae6f4fff674a64 166
+  s_9bbb24ba12df79::t_1e46e68082dea9 31,156-165,167-173
+  s_9bbb24ba12df79::t_1bb57bf14caf0e 174-175
+packages/electron/package.json
+  s_9bbb24ba12df79::t_d42aa5d6c459eb 20
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_e9c07e3b7ec973 1,37
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_e9c07e3b7ec973 2,59
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_951e7263a88795 191-217,860-903
+  s_9bbb24ba12df79::t_7a39eb1afffd0f 974-975
+  s_9bbb24ba12df79::t_0fbeac5535897e 148-190,804-812,814,817-833,836-840,843,845-848,850-859
+  s_9bbb24ba12df79::t_63ab4053b22fc0 256-259,273-275,286,939,959-966,977,990
+  s_9bbb24ba12df79::t_3734fe259fe979 285,972-973
+  s_9bbb24ba12df79::t_09e2da97f8bd19 813,815-816,834-835,841-842,844,849
+  s_9bbb24ba12df79::t_066a7dda9d7334 904
+pnpm-lock.yaml
+  s_9bbb24ba12df79::t_f16a4464e2f692 66-68,866-874,2990-2997
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6d3e0bab6a36804f11611b4cdd659cd54dbc99eb",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
