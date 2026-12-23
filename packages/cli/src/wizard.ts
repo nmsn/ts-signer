@@ -324,6 +324,7 @@ export async function runInitWizard(workdir: string): Promise<void> {
       sign_at: parseSignAt(signAtInput),
       random_seconds: Number(randomSecondsInput),
       sign_interval: 1,
+      reply_timeout_seconds: existingConfig?.reply_timeout_seconds ?? 60,
       chats,
     };
     saveConfig(workdir, config);

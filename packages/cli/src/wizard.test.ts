@@ -94,4 +94,40 @@ describe("runInitWizard", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe('{"existing":true}\n');
     expect(text).not.toHaveBeenCalled();
   });
+
+  it("keeps an existing reply timeout when rewriting the config", async () => {
+    const workdir = makeWorkdir();
+    fs.writeFileSync(
+      path.join(workdir, "config.json"),
+      JSON.stringify({
+        version: 2,
+        sign_at: "0 8 * * *",
+        random_seconds: 60,
+        sign_interval: 1,
+        reply_timeout_seconds: 120,
+        chats: [],
+      }),
+    );
+    vi.mocked(text)
+      .mockResolvedValueOnce("@daily_bot")
+      .mockResolvedValueOnce("")
+      .mockResolvedValueOnce("/checkin")
+      .mockResolvedValueOnce("签到")
+      .mockResolvedValueOnce("06:00:00")
+      .mockResolvedValueOnce("30");
+    vi.mocked(confirm)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    vi.mocked(select)
+      .mockResolvedValueOnce("manual")
+      .mockResolvedValueOnce("click_keyboard_by_text")
+      .mockResolvedValueOnce(null);
+
+    await runInitWizard(workdir);
+
+    expect(
+      JSON.parse(fs.readFileSync(path.join(workdir, "config.json"), "utf8")),
+    ).toMatchObject({ reply_timeout_seconds: 120 });
+  });
 });
