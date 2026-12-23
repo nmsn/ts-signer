@@ -278,3 +278,4 @@ h1 {
 .latest-reply { margin: 10px 0; padding: 10px; border: 1px solid #2a3140; border-radius: 6px; background: #0b0d10; }
 .latest-reply span { color: #858c98; font-size: 11px; }
 .latest-reply p { margin: 6px 0 0; color: #dfe3ea; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail-note { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: #171b22; color: #9aa1ad; font-size: 12px; }

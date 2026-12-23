@@ -189,6 +189,7 @@ describe("Electron Phase 0", () => {
     expect(result.unconfirmedCount).toBe(2);
     expect(result.bulkDisabled).toBe(true);
     expect(result.bulkActionApplied).toBe("批量签到");
+    expect(result.sentBadge).toBe("已发送 · 未验证结果");
   }, 30_000);
 
   it("virtualizes a 500-chat configuration and moves the rendered window on scroll", async () => {
@@ -819,7 +820,7 @@ async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount:
   }
 }
 
-async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string }> {
+async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string; sentBadge: string }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });
@@ -832,15 +833,17 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
         const rows = () => document.querySelectorAll('.chat-row').length;
         const save = () => [...document.querySelectorAll('.section-heading button')].find(button => button.textContent === '保存配置')?.click();
         const clickFilter = label => [...document.querySelectorAll('.chat-filters button')].find(button => button.textContent === label)?.click();
+        const sendBadge = () => document.querySelector('.chat-row .badge-unverified')?.textContent?.trim() ?? '';
         await waitFor(() => rows() === 3);
         const allCount = rows();
+        const sentBadge = sendBadge();
         clickFilter('失败');
         await new Promise(done => setTimeout(done, 50));
         const failedCount = rows();
         clickFilter('已停用');
         await new Promise(done => setTimeout(done, 50));
         const disabledCount = rows();
-        clickFilter('未确认');
+        clickFilter('未验证结果');
         await new Promise(done => setTimeout(done, 50));
         const unconfirmedCount = rows();
         clickFilter('全部');
@@ -860,7 +863,7 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
         await waitFor(async () => (await window.tsSigner.getConfig()).config.chats.find(chat => String(chat.chat_id) === '-1001')?.actions[0]?.text === '批量签到');
         const configNow = await window.tsSigner.getConfig();
         const bulkActionApplied = configNow.config.chats.find(chat => String(chat.chat_id) === '-1001')?.actions[0]?.text ?? '';
-        resolve({ allCount, failedCount, disabledCount, unconfirmedCount, bulkDisabled, bulkActionApplied });
+        resolve({ allCount, failedCount, disabledCount, unconfirmedCount, bulkDisabled, bulkActionApplied, sentBadge });
       } catch (error) { reject(error); }
     })`;
     return await new Promise((resolve, reject) => {
@@ -874,7 +877,7 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
         else resolve(response.result?.result?.value);
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
-    }) as Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string }>;
+    }) as Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string; sentBadge: string }>;
   } finally {
     socket.close();
   }

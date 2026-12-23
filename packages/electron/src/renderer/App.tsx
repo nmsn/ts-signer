@@ -494,7 +494,7 @@ export function App() {
         {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
         {config && config.chats.length > 0 && <div className="configured-chats">
           <div className="configured-chats-heading"><h3>已配置群组</h3><div className="chat-filters" role="group" aria-label="群组筛选">
-            {([["all", "全部"], ["failed", "失败"], ["unconfirmed", "未确认"], ["disabled", "已停用"]] as const).map(([value, label]) => <button type="button" key={value} className={chatFilter === value ? "active" : ""} onClick={() => setChatFilter(value)}>{label}</button>)}
+            {([["all", "全部"], ["failed", "失败"], ["unconfirmed", "未验证结果"], ["disabled", "已停用"]] as const).map(([value, label]) => <button type="button" key={value} className={chatFilter === value ? "active" : ""} onClick={() => setChatFilter(value)}>{label}</button>)}
           </div></div>
           {selectedChats.size > 0 && <div className="bulk-toolbar" role="toolbar" aria-label="批量操作">
             <span>已选 {selectedChats.size} 个群组</span>
@@ -517,7 +517,7 @@ export function App() {
                   <span>{chat.enabled === false ? "已停用" : "启用"} · {status?.finishedAt ? new Date(status.finishedAt).toLocaleString() : "今日未执行"}</span>
                 </button>
                 <span className={`chat-badge ${failed ? "badge-failed" : status ? "badge-success" : "badge-idle"}`}>{failed ? "失败" : status ? "动作成功" : "无记录"}</span>
-                <span className="chat-badge badge-unverified">{status?.confirmationStatus === "unverified" ? "签到未确认" : "待运行"}</span>
+                <span className={`chat-badge ${status ? "badge-unverified" : "badge-idle"}`} title="当前版本只确认消息已发出，不判断签到结果">{status ? "已发送 · 未验证结果" : "待运行"}</span>
                 <label className="chat-enabled"><input type="checkbox" checked={chat.enabled !== false} onChange={(event) => updateChat(index, { enabled: event.target.checked })} />启用</label>
                 <button type="button" onClick={() => setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) })}>移除</button>
               </div>;
@@ -550,8 +550,8 @@ export function App() {
         <p className="dialog-count">共 {historyPage?.total ?? 0} 轮运行</p>
         <div className="history-list">
           {historyPage?.runs.map((run) => <article className="history-run" key={run.id}>
-            <button type="button" className="history-run-summary" onClick={() => void toggleHistoryDetails(run.id)}><span>#{run.id} · {new Date(run.startedAt).toLocaleString()}</span><span>{run.executionStatus} · {run.trigger} · {run.successfulChats}/{run.chatCount} 群成功</span></button>
-            {historyDetails[run.id] && <div className="history-detail">{historyDetails[run.id].chats.map((chat) => <div key={chat.chatId}><strong>{chat.chatName ?? chat.chatId}</strong><span>{chat.actionStatus} · {chat.confirmationStatus}</span>{chat.error && <p className="chat-error">错误：{chat.error}</p>}{chat.actions.map((action) => <p key={action.position}>{action.type}: {action.resultStatus}{action.errorCode ? ` · ${action.errorCode}` : ""}</p>)}{chat.replies.map((reply) => <p key={`${reply.sentMessageId}-${reply.messageId}`}>回复：{reply.text}</p>)}</div>)}</div>}
+            <button type="button" className="history-run-summary" onClick={() => void toggleHistoryDetails(run.id)}><span>#{run.id} · {new Date(run.startedAt).toLocaleString()}</span><span>{run.executionStatus === "success" ? "成功" : run.executionStatus === "partial" ? "部分失败" : run.executionStatus === "failed" ? "失败" : "运行中"} · {run.trigger === "manual" ? "手动" : "定时"} · {run.successfulChats}/{run.chatCount} 群已发送</span></button>
+            {historyDetails[run.id] && <div className="history-detail">{historyDetails[run.id].chats.map((chat) => <div key={chat.chatId}><strong>{chat.chatName ?? chat.chatId}</strong><span>{chat.actionStatus === "success" ? "动作成功" : "动作失败"} · {chat.confirmationStatus === "unverified" ? "结果未验证" : chat.confirmationStatus}</span>{chat.error && <p className="chat-error">错误：{chat.error}</p>}{chat.actions.map((action) => <p key={action.position}>{action.type}: {action.resultStatus}{action.errorCode ? ` · ${action.errorCode}` : ""}</p>)}{chat.replies.map((reply) => <p key={`${reply.sentMessageId}-${reply.messageId}`}>回复：{reply.text}</p>)}</div>)}</div>}
           </article>)}
           {historyPage?.runs.length === 0 && <p className="empty-state">暂无签到历史。</p>}
         </div>
@@ -568,6 +568,7 @@ export function App() {
           <div className="detail-drawer-heading"><div><span className="eyebrow">CHAT DETAIL</span><h2>{chat.name ?? chat.chat_id}</h2></div><button type="button" onClick={() => setDetailChatId(undefined)}>关闭</button></div>
           <p className="detail-meta">ID {chat.chat_id} · {chat.enabled === false ? "已停用" : "已启用"} · {status?.finishedAt ? `最近执行 ${new Date(status.finishedAt).toLocaleString()}` : "今日未执行"}</p>
           {status?.error && <p className="chat-error">最近错误：{status.error}</p>}
+          {status && <p className="detail-note">动作已发送成功；当前版本不判断签到是否被接受，等待补充回复规则。</p>}
           {status?.latestReply && <div className="latest-reply"><span>最近回复 · {status.latestReply.senderName}{status.latestReply.senderType === "bot" ? "（机器人）" : ""} · {new Date(status.latestReply.receivedAt).toLocaleString()}</span><p>{status.latestReply.text}</p></div>}
           <div className="config-fields"><label>动作间隔（秒）<input type="number" min="0" value={chat.action_interval} onChange={(event) => updateChat(index, { action_interval: Number(event.target.value) })} /></label><label>清理延迟（秒）<input type="number" min="0" value={chat.delete_after ?? ""} onChange={(event) => updateChat(index, { delete_after: event.target.value ? Number(event.target.value) : null })} /></label></div>
           {chat.actions.map((action, actionIndex) => <div className="action-edit" key={actionIndex}><select aria-label="动作类型" value={action.type} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { type: event.target.value as "send_text" | "click_keyboard_by_text", text: item.text } : item) })}><option value="send_text">发送文本</option><option value="click_keyboard_by_text">点击按钮</option></select><input aria-label="动作内容" value={action.text} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { ...item, text: event.target.value } : item) })} /><button type="button" onClick={() => updateChat(index, { actions: chat.actions.filter((_item, position) => position !== actionIndex) })} disabled={chat.actions.length < 2}>删除动作</button></div>)}
@@ -595,7 +596,7 @@ function describeRuntimeEvent(event: unknown): string {
     case "run-finished": {
       const result = value.result ?? {};
       const ok = (result.chats ?? []).filter((chat: { success: boolean }) => chat.success).length;
-      return `运行 #${value.runId} 结束 · ${result.success ? "成功" : "失败"} · ${ok}/${result.chats?.length ?? 0} 群成功${result.errorCode ? ` · ${result.errorCode}` : ""}`;
+      return `运行 #${value.runId} 结束 · ${result.success ? "成功" : "失败"} · ${ok}/${result.chats?.length ?? 0} 群已发送${result.errorCode ? ` · ${result.errorCode}` : ""}`;
     }
     case "run-skipped":
       return `跳过运行 · ${value.reason}${value.message ? ` · ${value.message}` : ""}`;
