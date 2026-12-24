@@ -1,0 +1,25 @@
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_98078e9b52c98f 584
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_1b8a32c43097b0 1410-1421
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_cfed9a695bd4bd 941-954,961-962,964-992
+  s_9bbb24ba12df79::t_ea27ad3f8a1f92 955-960,963
+  s_9bbb24ba12df79::t_c784bee6751fb2 161-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e227f4172a83fe2261fb2fc98cddc1510c47aa37",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
