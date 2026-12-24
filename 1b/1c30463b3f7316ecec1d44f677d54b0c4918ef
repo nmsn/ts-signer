@@ -1,0 +1,30 @@
+packages/core/src/client.ts
+  s_9bbb24ba12df79::t_f5464dec6a43ab 10,90-94,99
+packages/core/src/index.ts
+  s_9bbb24ba12df79::t_35b48212787639 93-98
+  s_9bbb24ba12df79::t_7957236803d030 92
+packages/core/src/app-credentials.ts
+  s_9bbb24ba12df79::t_8ac07bda920515 1-61
+packages/core/src/accounts.ts
+  s_9bbb24ba12df79::t_f5464dec6a43ab 4,66-69,76
+packages/core/src/app-credentials.test.ts
+  s_9bbb24ba12df79::t_5778df80971dc9 1-66
+packages/core/src/runtime.ts
+  s_9bbb24ba12df79::t_4d1ca37a0dae08 2,96,156,698,700
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b1c30463b3f7316ecec1d44f677d54b0c4918ef",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
