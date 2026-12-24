@@ -279,6 +279,35 @@ describe("Electron Phase 0", () => {
     } finally { store.close(); }
   }, 30_000);
 
+  it("removes a chat from the detail drawer instead of the list row", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-chat-remove-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-chat-remove-data-");
+    await fs.writeFile(path.join(workdir, "config.json"), JSON.stringify({
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 1,
+      timezone: "UTC",
+      chats: [
+        { chat_id: "-2001", name: "keep group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+        { chat_id: "-2002", name: "remove group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] },
+      ],
+    }));
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(600);
+    const result = await callChatRemovalFlow(target.webSocketDebuggerUrl);
+    expect(result.listHasRemoveButton).toBe(false);
+    expect(result.drawerHasDeleteButton).toBe(true);
+    expect(result.chatNamesAfterDelete).toEqual(["keep group"]);
+  }, 30_000);
+
   it("virtualizes a 500-chat configuration and moves the rendered window on scroll", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-virtual-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-virtual-data-");
@@ -967,6 +996,49 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ allCount: number; failedCount: number; disabledCount: number; unconfirmedCount: number; bulkDisabled: boolean; bulkActionApplied: string; sentBadge: string }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callChatRemovalFlow(webSocketUrl: string): Promise<{ listHasRemoveButton: boolean; drawerHasDeleteButton: boolean; chatNamesAfterDelete: string[] }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 200; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        document.querySelector('[data-page-nav="groups"]')?.click();
+        await waitFor(() => document.querySelectorAll('.chat-row').length === 2);
+        const listHasRemoveButton = [...document.querySelectorAll('.chat-row button')].some(button => button.textContent?.trim() === '移除');
+        const removeRow = [...document.querySelectorAll('.chat-row')].find(row => row.textContent?.includes('remove group'));
+        removeRow?.querySelector('.chat-open')?.click();
+        await waitFor(() => document.querySelector('.detail-drawer'));
+        const deleteButton = [...document.querySelectorAll('.detail-drawer .drawer-foot button')].find(button => button.textContent?.trim() === '删除群组');
+        const drawerHasDeleteButton = Boolean(deleteButton);
+        window.confirm = () => true;
+        deleteButton?.click();
+        await waitFor(async () => (await window.tsSigner.getConfig()).config.chats.length === 1);
+        await waitFor(() => !document.querySelector('.detail-drawer'));
+        const chatNamesAfterDelete = (await window.tsSigner.getConfig()).config.chats.map(chat => chat.name ?? String(chat.chat_id));
+        resolve({ listHasRemoveButton, drawerHasDeleteButton, chatNamesAfterDelete });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Chat removal flow timed out")), 15_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ listHasRemoveButton: boolean; drawerHasDeleteButton: boolean; chatNamesAfterDelete: string[] }>;
   } finally {
     socket.close();
   }

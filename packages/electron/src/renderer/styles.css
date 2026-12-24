@@ -1632,3 +1632,7 @@ svg {
     grid-template-columns: 34px minmax(190px, 1fr) 90px 120px 142px 58px minmax(100px, auto);
   }
 }
+
+.drawer-delete {
+  margin-right: auto;
+}
