@@ -1,0 +1,35 @@
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_3a37104aee9569 485-555
+  s_9bbb24ba12df79::t_61379201f13d54 468
+  s_9bbb24ba12df79::t_f60ff759ba414a 10-11
+  s_9bbb24ba12df79::t_1c47bf0fba10c3 414-425,428-445,447-454,456-467,470-484,556,558-560,565-601
+  s_9bbb24ba12df79::t_78301bf5694d10 602
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_7db130a45d434b 935,940
+  s_9bbb24ba12df79::t_d7742a325655db 975-1020
+  s_9bbb24ba12df79::t_18c30570fa8461 61-91
+  s_9bbb24ba12df79::t_8ac1ec3e312c60 920-921,923,1031,1082
+  s_9bbb24ba12df79::t_01376a38ee71af 1158,1169,1173
+  s_9bbb24ba12df79::t_8bb0f520179cfd 1166-1167,1172
+  s_9bbb24ba12df79::t_d5a205789918e7 924
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_627c537d647d90 2-22,24,30-32,36-41,43,45-87,91-280,285,287-291,294-314,320-321,325-354,358-362,366-367,370-393,397-413,415-500,502,505,507-512,515,517-519,522-536,539-547,549-550,553-556,559,561-581,583-588,591-612,615,618-657,659-660,663-667,670-679,682-1633
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_5818bd2a65072b 247-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "669eee285cf6186c7b27e5b60abb20154041a1dc",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
