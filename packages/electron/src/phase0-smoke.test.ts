@@ -58,6 +58,37 @@ describe("Electron Phase 0", () => {
     expect(browserWindowResult.workspace?.profiles.map((profile) => profile.name)).toContain("default");
   }, 30_000);
 
+  it("switches pages from the sidebar and renders prototype-style switches", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-navigation-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-navigation-data-");
+    await fs.writeFile(path.join(workdir, "config.json"), JSON.stringify({
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 1,
+      timezone: "UTC",
+      chats: [{ chat_id: "-1001", name: "switch group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] }],
+    }));
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callNavigationFlow(target.webSocketDebuggerUrl);
+    expect(result.sidebarVisible).toBe(true);
+    expect(result.dashboardVisible).toBe(true);
+    expect(result.groupsHiddenInitially).toBe(true);
+    expect(result.activeNavAfterClick).toBe("groups");
+    expect(result.groupsVisibleAfterClick).toBe(true);
+    expect(result.dashboardHiddenAfterClick).toBe(true);
+    expect(result.switchChecked).toBe("true");
+    expect(result.switchTurnedOff).toBe("false");
+  }, 30_000);
+
   it("creates and selects a profile through the renderer preload bridge", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-profile-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-profile-data-");
@@ -886,9 +917,11 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
     const expression = `new Promise(async (resolve, reject) => {
       try {
         const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        const nav = page => document.querySelector(\`[data-page-nav="\${page}"]\`)?.click();
+        nav('groups');
         const rows = () => document.querySelectorAll('.chat-row').length;
-        const save = () => [...document.querySelectorAll('.section-heading button')].find(button => button.textContent === '保存配置')?.click();
-        const clickFilter = label => [...document.querySelectorAll('.chat-filters button')].find(button => button.textContent === label)?.click();
+        const save = () => [...document.querySelectorAll('.page[data-page="groups"] button')].find(button => button.textContent === '保存配置')?.click();
+        const clickFilter = label => [...document.querySelectorAll('.filters button')].find(button => button.textContent?.startsWith(label))?.click();
         const sendBadge = () => document.querySelector('.chat-row .badge-unverified')?.textContent?.trim() ?? '';
         await waitFor(() => rows() === 3);
         const allCount = rows();
@@ -899,12 +932,12 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
         clickFilter('已停用');
         await new Promise(done => setTimeout(done, 50));
         const disabledCount = rows();
-        clickFilter('未验证结果');
+        clickFilter('未确认');
         await new Promise(done => setTimeout(done, 50));
         const unconfirmedCount = rows();
         clickFilter('全部');
         await new Promise(done => setTimeout(done, 50));
-        document.querySelector('.chat-row input[type=checkbox]')?.click();
+        document.querySelector('.chat-row .checkbox')?.click();
         await new Promise(done => setTimeout(done, 30));
         [...document.querySelectorAll('.bulk-toolbar button')].find(button => button.textContent === '批量停用')?.click();
         await new Promise(done => setTimeout(done, 30));
@@ -939,6 +972,52 @@ async function callChatFilterFlow(webSocketUrl: string): Promise<{ allCount: num
   }
 }
 
+async function callNavigationFlow(webSocketUrl: string): Promise<{ sidebarVisible: boolean; dashboardVisible: boolean; groupsHiddenInitially: boolean; activeNavAfterClick: string; groupsVisibleAfterClick: boolean; dashboardHiddenAfterClick: boolean; switchChecked: string; switchTurnedOff: string }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        await waitFor(() => document.querySelector('[data-page-nav="groups"]'));
+        const sidebarVisible = Boolean(document.querySelector('.sidebar'));
+        const dashboard = document.querySelector('.page[data-page="dashboard"]');
+        const groups = document.querySelector('.page[data-page="groups"]');
+        const dashboardVisible = Boolean(dashboard) && !dashboard.hidden;
+        const groupsHiddenInitially = Boolean(groups?.hidden);
+        document.querySelector('[data-page-nav="groups"]')?.click();
+        await new Promise(done => setTimeout(done, 60));
+        const activeNavAfterClick = document.querySelector('.nav-item.active')?.getAttribute('data-page-nav') ?? '';
+        const groupsVisibleAfterClick = Boolean(groups) && !groups.hidden;
+        const dashboardHiddenAfterClick = Boolean(dashboard?.hidden);
+        const switchEl = document.querySelector('.chat-row .switch');
+        const switchChecked = switchEl?.getAttribute('aria-checked') ?? '';
+        switchEl?.click();
+        await new Promise(done => setTimeout(done, 60));
+        const switchTurnedOff = document.querySelector('.chat-row .switch')?.getAttribute('aria-checked') ?? '';
+        resolve({ sidebarVisible, dashboardVisible, groupsHiddenInitially, activeNavAfterClick, groupsVisibleAfterClick, dashboardHiddenAfterClick, switchChecked, switchTurnedOff });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Navigation flow timed out")), 10_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ sidebarVisible: boolean; dashboardVisible: boolean; groupsHiddenInitially: boolean; activeNavAfterClick: string; groupsVisibleAfterClick: boolean; dashboardHiddenAfterClick: boolean; switchChecked: string; switchTurnedOff: string }>;
+  } finally {
+    socket.close();
+  }
+}
+
 async function callRerunFlow(webSocketUrl: string): Promise<{ failedChatIds: string[]; rerunAllLabel: string; singleRunId: number; allRunId: number; historyCount: number }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
@@ -949,6 +1028,7 @@ async function callRerunFlow(webSocketUrl: string): Promise<{ failedChatIds: str
     const expression = `new Promise(async (resolve, reject) => {
       try {
         const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        document.querySelector('[data-page-nav="groups"]')?.click();
         await waitFor(() => document.querySelector('.rerun-all'));
         const failedChatIds = await window.tsSigner.getLatestFailedChatIds();
         const rerunAll = document.querySelector('.rerun-all');
@@ -999,6 +1079,7 @@ async function callVirtualListFlow(webSocketUrl: string): Promise<{ renderedAtTo
     const expression = `new Promise(async (resolve, reject) => {
       try {
         const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        document.querySelector('[data-page-nav="groups"]')?.click();
         const table = () => document.querySelector('.chat-table');
         const rows = () => [...document.querySelectorAll('.chat-row .chat-open strong')];
         await waitFor(() => rows().length > 0 && document.querySelector('.chat-table-inner')?.clientHeight > 0);
@@ -1074,6 +1155,7 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
   try {
     const expression = `new Promise(async resolve => {
       const waitFor = async selector => { for (let tries = 0; tries < 100; tries++) { const element = document.querySelector(selector); if (element) return element; await new Promise(done => setTimeout(done, 25)); } return null; };
+      document.querySelector('[data-page-nav="history"]')?.click();
       const summary = await waitFor('.history-run-summary');
       summary?.click();
       await new Promise(done => setTimeout(done, 50));
@@ -1081,12 +1163,14 @@ async function callHistoryFlow(webSocketUrl: string): Promise<{ total: number; f
       const failedRun = (await window.tsSigner.listHistory({ limit: 10 })).runs.find(run => run.executionStatus === 'failed');
       const failedDetail = failedRun ? await window.tsSigner.getHistoryRun(failedRun.id) : null;
       const chatErrorVisible = Boolean(failedDetail?.chats.some(chat => chat.error && chat.error.includes('CHAT_WRITE_FORBIDDEN')));
-      const chart = await waitFor('.action-chart svg polyline');
-      const chartSeriesCount = document.querySelectorAll('.action-chart svg polyline').length;
+      const chart = await waitFor('.page[data-page="charts"] .action-chart svg polyline');
+      const chartSeriesCount = document.querySelectorAll('.page[data-page="charts"] .action-chart svg polyline').length;
       const chartHasPoints = Boolean(chart?.getAttribute('points'));
+      document.querySelector('[data-page-nav="charts"]')?.click();
       document.querySelector('.stats-filters button:nth-child(2)')?.click();
       await new Promise(done => setTimeout(done, 80));
-      const chart30DaysHasPoints = Boolean(document.querySelector('.action-chart svg polyline')?.getAttribute('points'));
+      const chart30DaysHasPoints = Boolean(document.querySelector('.page[data-page="charts"] .action-chart svg polyline')?.getAttribute('points'));
+      document.querySelector('[data-page-nav="history"]')?.click();
       const page = await window.tsSigner.listHistory({ limit: 1, chatId: '-100800' });
       const all = await window.tsSigner.listHistory({ limit: 50 });
       const filtered = await window.tsSigner.listHistory({ limit: 50, chatId: '-100800', trigger: 'manual', status: 'success' });

@@ -7,6 +7,8 @@ import type { AuthEvent, AuthPromptEvent, DailyStatsResult, DialogPageResult, Hi
 import type { ChatRunStatus, SignerConfig, DialogSummary } from "@ts-signer/core";
 
 export function App() {
+  const [activePage, setActivePage] = useState<"dashboard" | "groups" | "history" | "charts" | "settings">("dashboard");
+  const [settingsSection, setSettingsSection] = useState<"general" | "schedule" | "account" | "advanced">("general");
   const [appInfo, setAppInfo] = useState<AppInfo>();
   const [settings, setSettings] = useState<DesktopSettings>();
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
@@ -409,193 +411,193 @@ export function App() {
     if (details) setHistoryDetails((current) => ({ ...current, [runId]: details }));
   }
 
+  const pageTitle = ({ dashboard: "仪表盘", groups: "群组", history: "历史", charts: "统计", settings: "设置" } as const)[activePage];
+  const phase = runtimeSnapshot?.status.phase ?? "idle";
+  const phaseLabel = phase === "scheduled" ? "调度已启动" : phase === "running" ? "正在运行" : phase === "paused" ? "已暂停" : phase === "error" ? "运行异常" : "调度已停止";
+  const totalChats = config?.chats.length ?? 0;
+  const successfulChats = Object.values(chatStatuses).filter((status) => status.actionStatus === "success").length;
+  const failedChats = Object.values(chatStatuses).filter((status) => status.actionStatus === "failed").length;
+  const allVisibleSelected = visibleChats.length > 0 && visibleChats.every(({ chat }) => selectedChats.has(String(chat.chat_id)));
+  const runNow = async () => { const started = await window.tsSigner.startRun(); if (started.runId) setAuthStatus(`运行已启动：#${started.runId}`); };
+  const toggleAllVisible = () => setSelectedChats(allVisibleSelected ? new Set() : new Set(visibleChats.map(({ chat }) => String(chat.chat_id))));
+  const clearHistory = () => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); void loadStats(); }); };
+  const resetCheckpoint = () => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); };
+
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <div className="brand-mark">ts</div>
-        <div>
-          <div className="brand-name">ts-signer</div>
-          <div className="brand-subtitle">Telegram 签到管理</div>
+      <aside className="sidebar">
+        <button type="button" className="workspace" onClick={() => setActivePage("settings")}>
+          <span className="ws-logo">ts</span>
+          <span className="ws-copy"><span className="ws-name">ts-signer</span><span className="ws-sub">{settings?.activeProfile ?? "加载中"} · {activeProfile?.hasSession ? "已登录" : "未登录"}</span></span>
+          <Icon name="chevron-down" className="chev" />
+        </button>
+        <nav className="nav" aria-label="主导航">
+          <div className="nav-label">概览</div>
+          <NavItem page="dashboard" current={activePage} label="仪表盘" icon="grid" onSelect={setActivePage} />
+          <NavItem page="groups" current={activePage} label="群组" icon="users" count={totalChats} onSelect={setActivePage} />
+          <NavItem page="history" current={activePage} label="历史" icon="clock" onSelect={setActivePage} />
+          <NavItem page="charts" current={activePage} label="统计" icon="chart" onSelect={setActivePage} />
+          <div className="nav-label">系统</div>
+          <NavItem page="settings" current={activePage} label="设置" icon="gear" onSelect={setActivePage} />
+        </nav>
+        <div className="sidebar-foot">
+          <div className="avatar">{(settings?.activeProfile ?? "T").slice(0, 1).toUpperCase()}</div>
+          <div><div className="foot-name">{settings?.activeProfile ?? "default"}</div><div className="foot-sub"><span className={`dot ${phase === "scheduled" ? "dot-green" : "dot-muted"}`} />{phaseLabel}</div></div>
         </div>
-        <div className="topbar-spacer" />
-        <label className="profile-picker">
-          <span>档案</span>
-          <select
-            aria-label="当前档案"
-            value={settings?.activeProfile ?? ""}
-            disabled={!settings}
-            onChange={(event) => void changeProfile(event.target.value)}
-          >
-            {profiles.map((profile) => (
-              <option key={profile.name} value={profile.name}>{profile.name}</option>
-            ))}
-          </select>
-        </label>
-        {activeProfile && <span className={`profile-status ${activeProfile.hasSession ? "status-signed-in" : activeProfile.hasCredentials ? "status-credentials" : "status-empty"}`} data-testid="profile-status">
-          {activeProfile.hasSession ? "已登录" : activeProfile.hasCredentials ? "有凭据 · 未登录" : "未配置"}
-        </span>}
-        <button type="button" className="logout-button" onClick={() => void logoutProfile()}>登出</button>
-      </header>
-      <section className="welcome">
-        <span className="eyebrow">DESKTOP</span>
-        <h1>签到管理，从这里开始。</h1>
-        <p>选择档案后，群组、运行计划与历史记录都在对应工作目录中管理。</p>
-        <form className="profile-create" onSubmit={(event) => { event.preventDefault(); void createProfile(); }}>
-          <input aria-label="新档案名称" value={newProfileName} onChange={(event) => setNewProfileName(event.target.value)} placeholder="新建档案名称" />
-          <button type="submit" disabled={!newProfileName.trim()}>创建档案</button>
-        </form>
-        <section className="auth-panel" aria-label="Telegram 登录">
-          <h2>Telegram 登录</h2>
-          <form onSubmit={(event) => { event.preventDefault(); void startAuth(); }}>
-            <input aria-label="API ID" inputMode="numeric" value={apiId} onChange={(event) => setApiId(event.target.value)} placeholder="API ID" />
-            <input aria-label="API Hash" type="password" value={apiHash} onChange={(event) => setApiHash(event.target.value)} placeholder="API Hash" />
-            <button type="submit" disabled={!apiId || !apiHash || Boolean(authId)}>开始登录</button>
-          </form>
-          {authPrompt && (
-            <form onSubmit={(event) => void submitAuth(event)}>
-              <label>{authPrompt.kind === "phone" ? "手机号" : authPrompt.kind === "code" ? "验证码" : "两步验证密码"}
-                <input name="auth-response" autoComplete={authPrompt.kind === "password" ? "current-password" : "one-time-code"} type={authPrompt.kind === "password" ? "password" : "text"} required autoFocus />
-              </label>
-              <button type="submit">提交</button>
-              <button type="button" onClick={() => authId && void window.tsSigner.cancelAuth(authId)}>取消登录</button>
-            </form>
-          )}
-          {authStatus && <p role="status">{authStatus}</p>}
-        </section>
-        {settings && (
-          <div className="workspace-path" title={settings.activeWorkdir}>
-            <span>工作目录</span>
-            <code>{settings.activeWorkdir}</code>
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <div className="crumbs"><span>ts-signer</span><span className="sep">/</span><span className="crumb-current">{pageTitle}</span></div>
+          <div className="top-actions">
+            <label className="profile-picker"><span>档案</span><select aria-label="当前档案" value={settings?.activeProfile ?? ""} disabled={!settings} onChange={(event) => void changeProfile(event.target.value)}>{profiles.map((profile) => <option key={profile.name} value={profile.name}>{profile.name}</option>)}</select></label>
+            <span className={`status-pill ${activeProfile?.hasSession ? "is-online" : "is-muted"}`} data-testid="profile-status">{activeProfile?.hasSession ? "已登录" : activeProfile?.hasCredentials ? "有凭据 · 未登录" : "未配置"}</span>
+            <button type="button" className="logout-button" onClick={() => void logoutProfile()}>登出</button>
           </div>
-        )}
-        <div className="connection" data-testid="app-info">
-          {error ? (
-            <span className="connection-error">{error}</span>
-          ) : appInfo ? (
-            <>
-              <span className="connection-dot" />
-              <span>{appInfo.appName}</span>
-              <span className="version">{appInfo.version}</span>
-            </>
-          ) : (
-            <span className="loading">连接本地运行时…</span>
-          )}
-        </div>
-      </section>
-      <section className="group-panel" aria-label="群组配置">
-        <div className="section-heading">
-          <div><span className="eyebrow">CONFIGURATION</span><h2>群组与签到计划</h2></div>
-          <button type="button" disabled={!config || busy} onClick={() => void saveConfig()}>保存配置</button>
-        </div>
-        {config && <div className="config-fields">
-          <label>签到时间 / Cron<input aria-label="签到时间" value={config.sign_at} onChange={(event) => setConfig({ ...config, sign_at: event.target.value })} /></label>
-          <label>时区<input aria-label="时区" value={config.timezone ?? ""} placeholder="系统时区" onChange={(event) => setConfig({ ...config, timezone: event.target.value || undefined })} /></label>
-          <label>群间隔（秒）<input type="number" min="0" value={config.sign_interval} onChange={(event) => setConfig({ ...config, sign_interval: Number(event.target.value) })} /></label>
-          <label>随机延迟（秒）<input type="number" min="0" value={config.random_seconds} onChange={(event) => setConfig({ ...config, random_seconds: Number(event.target.value) })} /></label>
-          <label>回复等待（秒）<input aria-label="回复等待时间" type="number" min="5" max="300" value={config.reply_timeout_seconds} onChange={(event) => setConfig({ ...config, reply_timeout_seconds: Number(event.target.value) })} /></label>
-        </div>}
-        <form className="dialog-search" onSubmit={(event) => { event.preventDefault(); void loadDialogs(dialogSearch); }}>
-          <input aria-label="搜索群组" value={dialogSearch} onChange={(event) => setDialogSearch(event.target.value)} placeholder="按名称、ID 或用户名搜索 Telegram 对话" />
-          <button type="submit" disabled={busy}>搜索对话</button>
-          {!dialogsLoaded && <button type="button" disabled={busy} onClick={() => void loadDialogs("")}>加载群组</button>}
-        </form>
-        <p className="dialog-count">已加载 {dialogs.length} 项{dialogCursor ? " · 还有更多" : ""} · 已选择 {config?.chats.length ?? 0} 个群组</p>
-        <div className="dialog-list" role="list" aria-label="Telegram 对话列表">
-          {dialogs.map((dialog) => <label className="dialog-row" key={dialog.id}>
-            <input type="checkbox" checked={Boolean(config?.chats.some((chat) => String(chat.chat_id) === String(dialog.id)))} onChange={(event) => toggleDialog(dialog, event.target.checked)} />
-            <span className="dialog-name">{dialog.name}</span><span className="dialog-meta">{dialog.type} · {dialog.username ? `@${dialog.username}` : dialog.id}</span>
-          </label>)}
-          {dialogsLoaded && dialogs.length === 0 && <p className="empty-state">没有匹配的对话。</p>}
-        </div>
-        {dialogCursor && <button className="load-more" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}
-        {config && config.chats.length > 0 && <div className="configured-chats">
-          <div className="configured-chats-heading"><h3>已配置群组</h3><div className="chat-heading-actions"><div className="chat-filters" role="group" aria-label="群组筛选">
-            {([["all", "全部"], ["failed", "失败"], ["unconfirmed", "未验证结果"], ["disabled", "已停用"]] as const).map(([value, label]) => <button type="button" key={value} className={chatFilter === value ? "active" : ""} onClick={() => setChatFilter(value)}>{label}</button>)}
-          </div><button type="button" className="rerun-all" aria-label="一键重跑所有失败" disabled={busy || Boolean(runtimeSnapshot?.status.activeRun) || latestFailedChatIds.length === 0} onClick={() => void rerunChats(latestFailedChatIds)}>一键重跑所有失败{latestFailedChatIds.length > 0 ? `（${latestFailedChatIds.length}）` : ""}</button></div></div>
-          {selectedChats.size > 0 && <div className="bulk-toolbar" role="toolbar" aria-label="批量操作">
-            <span>已选 {selectedChats.size} 个群组</span>
-            <button type="button" onClick={() => applyBulkEnabled(true)}>批量启用</button>
-            <button type="button" onClick={() => applyBulkEnabled(false)}>批量停用</button>
-            <input aria-label="批量动作内容" value={bulkActions} onChange={(event) => setBulkActions(event.target.value)} placeholder="批量应用动作内容" />
-            <button type="button" disabled={!bulkActions.trim()} onClick={applyBulkActions}>应用动作</button>
-            <button type="button" onClick={() => setSelectedChats(new Set())}>清除选择</button>
-          </div>}
-          <div className="chat-table" role="table" aria-label="已配置群组列表" ref={chatTableRef}>
-            <div className="chat-table-inner" style={{ height: chatVirtualizer.getTotalSize() }}>
-            {chatVirtualizer.getVirtualItems().map((virtualRow) => {
-              const { chat, index, status } = visibleChats[virtualRow.index];
-              const chatId = String(chat.chat_id);
-              const failed = status?.actionStatus === "failed";
-              return <div className="chat-row" role="row" key={`${chat.chat_id}-${index}`} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}>
-                <input type="checkbox" aria-label={`选择 ${chat.name ?? chat.chat_id}`} checked={selectedChats.has(chatId)} onChange={(event) => toggleChatSelection(chatId, event.target.checked)} />
-                <button type="button" className="chat-open" onClick={() => setDetailChatId(chatId)}>
-                  <strong>{chat.name ?? chat.chat_id}</strong>
-                  <span>{chat.enabled === false ? "已停用" : "启用"} · {status?.finishedAt ? new Date(status.finishedAt).toLocaleString() : "今日未执行"}</span>
-                </button>
-                <span className={`chat-badge ${failed ? "badge-failed" : status ? "badge-success" : "badge-idle"}`}>{failed ? "失败" : status ? "动作成功" : "无记录"}</span>
-                <span className={`chat-badge ${status ? "badge-unverified" : "badge-idle"}`} title="当前版本只确认消息已发出，不判断签到结果">{status ? "已发送 · 未验证结果" : "待运行"}</span>
-                <label className="chat-enabled"><input type="checkbox" checked={chat.enabled !== false} onChange={(event) => updateChat(index, { enabled: event.target.checked })} />启用</label>
-                {failed && <button type="button" className="rerun-chat" aria-label={`重跑 ${chat.name ?? chat.chat_id}`} disabled={busy || Boolean(runtimeSnapshot?.status.activeRun)} onClick={() => void rerunChats([chatId])}>重跑</button>}
-                <button type="button" onClick={() => setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) })}>移除</button>
-              </div>;
-            })}
-            {visibleChats.length === 0 && <p className="empty-state">没有符合筛选条件的群组。</p>}
+        </header>
+        <div className="content">
+          <section className="page" data-page="dashboard" hidden={activePage !== "dashboard"}>
+            <div className="page-head"><div><h1 className="page-title">仪表盘</h1><div className="page-sub">今日已执行 {successfulChats} 个群 · 下次运行 {runtimeSnapshot?.status.nextRunAt ? new Date(runtimeSnapshot.status.nextRunAt).toLocaleString() : "未计划"}</div></div><div className="page-actions"><button type="button" className="btn" disabled={busy || phase === "scheduled"} onClick={async () => setRuntimeSnapshot(await window.tsSigner.startScheduler())}><Icon name="play" />启动调度</button><button type="button" className="btn" disabled={busy || phase !== "scheduled"} onClick={async () => setRuntimeSnapshot(await window.tsSigner.stopScheduler())}><Icon name="pause" />停止调度</button><button type="button" className="btn btn-primary" disabled={busy || Boolean(runtimeSnapshot?.status.activeRun)} onClick={() => void runNow()}><Icon name="play" />立即运行</button></div></div>
+            <div className="stats"><Stat label="下次运行" value={runtimeSnapshot?.status.nextRunAt ? formatTime(runtimeSnapshot.status.nextRunAt) : "未计划"} foot={runtimeSnapshot?.status.nextRunAt ? new Date(runtimeSnapshot.status.nextRunAt).toLocaleDateString() : "等待调度"} /><Stat label="今日完成" value={`${successfulChats}/${totalChats}`} foot={failedChats > 0 ? `${failedChats} 个群失败` : "暂无失败群"} /><Stat label="最近一轮" value={runtimeSnapshot?.status.lastRun ? (runtimeSnapshot.status.lastRun.success ? "成功" : "有失败") : "未运行"} foot={runtimeSnapshot?.status.lastRun?.runId ? `#${runtimeSnapshot.status.lastRun.runId}` : "尚无记录"} /><Stat label="失败待处理" value={String(latestFailedChatIds.length)} foot={latestFailedChatIds.length ? "可一键重跑" : "无需处理"} /></div>
+            <div className="grid-2"><div className="panel"><div className="panel-head"><div><div className="panel-title">签到趋势</div><div className="panel-sub">最近 7 天动作执行</div></div><div className="legend"><span className="legend-item"><i className="legend-swatch success" />成功</span><span className="legend-item"><i className="legend-swatch failure" />失败</span></div></div><div className="panel-body"><ActionChart stats={stats} /></div></div><div className="panel"><div className="panel-head"><div><div className="panel-title">运行状态</div><div className="panel-sub">最近 50 条事件</div></div><span className={`chip ${phase === "scheduled" ? "c-ok" : phase === "error" ? "c-err" : "c-mute"}`}><span className="dot" />{phaseLabel}</span></div><div className="panel-body"><div className="runtime-summary">进度：{runtimeSnapshot?.status.activeRun ? `${runtimeSnapshot.status.activeRun.completedChats}/${runtimeSnapshot.status.activeRun.totalChats}` : "空闲"} · 最近事件 #{runtimeSnapshot?.latestEventSequence ?? 0}</div><div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-12).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{describeRuntimeEvent(item.event)}</code></div>)}</div>{runtimeSnapshot?.status.activeRun && <button type="button" className="btn btn-danger" onClick={() => void window.tsSigner.cancelRun(runtimeSnapshot.status.activeRun!.runId)}>取消当前轮次</button>}</div></div></div>
+          </section>
+
+          <section className="page" data-page="groups" hidden={activePage !== "groups"}>
+            <div className="page-head"><div><h1 className="page-title">群组</h1><div className="page-sub">{totalChats} 个群组 · {successfulChats} 个今日完成 · {failedChats} 个失败</div></div><div className="page-actions"><button type="button" className="btn" disabled={busy} onClick={() => void loadDialogs(dialogSearch)}><Icon name="refresh" />刷新对话</button><button type="button" className="btn btn-primary" onClick={() => setDialogsLoaded(false)}><Icon name="plus" />添加群组</button><button type="button" className="btn" disabled={!config || busy} onClick={() => void saveConfig()}>保存配置</button></div></div>
+            <div className="panel"><div className="toolbar"><div className="field"><Icon name="search" /><input aria-label="搜索群组" value={dialogSearch} onChange={(event) => setDialogSearch(event.target.value)} placeholder="搜索名称、ID 或 @username" /></div><div className="filters" role="group" aria-label="群组筛选">{(['all', 'failed', 'unconfirmed', 'disabled'] as const).map((value) => <button type="button" key={value} className={`filter ${chatFilter === value ? "on" : ""}`} onClick={() => setChatFilter(value)}>{value === "all" ? "全部" : value === "failed" ? "失败" : value === "unconfirmed" ? "未确认" : "已停用"}<span className="n">{value === "all" ? totalChats : value === "failed" ? failedChats : value === "unconfirmed" ? Object.values(chatStatuses).filter((status) => status.confirmationStatus === "unverified").length : config?.chats.filter((chat) => chat.enabled === false).length ?? 0}</span></button>)}</div><div className="spacer" /><button type="button" className="rerun-all" disabled={busy || Boolean(runtimeSnapshot?.status.activeRun) || latestFailedChatIds.length === 0} onClick={() => void rerunChats(latestFailedChatIds)}>一键重跑所有失败{latestFailedChatIds.length > 0 ? `（${latestFailedChatIds.length}）` : ""}</button></div>
+              {selectedChats.size > 0 && <div className="bulk-toolbar" role="toolbar" aria-label="批量操作"><span>已选 {selectedChats.size} 个群组</span><button type="button" onClick={() => applyBulkEnabled(true)}>批量启用</button><button type="button" onClick={() => applyBulkEnabled(false)}>批量停用</button><input aria-label="批量动作内容" value={bulkActions} onChange={(event) => setBulkActions(event.target.value)} placeholder="批量应用动作内容" /><button type="button" disabled={!bulkActions.trim()} onClick={applyBulkActions}>应用动作</button><button type="button" onClick={() => setSelectedChats(new Set())}>清除选择</button></div>}
+              <div className="chat-table" role="table" aria-label="已配置群组列表" ref={chatTableRef}><div className="chat-table-head"><button type="button" className={`checkbox ${allVisibleSelected ? "on" : ""}`} aria-label="全选群组" onClick={toggleAllVisible}><Icon name="check" /></button><span>群组</span><span>今日</span><span>上次运行</span><span>结果</span><span>启用</span><span>操作</span></div><div className="chat-table-inner" style={{ height: chatVirtualizer.getTotalSize() }}>{chatVirtualizer.getVirtualItems().map((virtualRow) => { const { chat, index, status } = visibleChats[virtualRow.index]; const chatId = String(chat.chat_id); const failed = status?.actionStatus === "failed"; return <div className="chat-row" role="row" key={`${chat.chat_id}-${index}`} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${virtualRow.start}px)` }}><button type="button" className={`checkbox ${selectedChats.has(chatId) ? "on" : ""}`} aria-label={`选择 ${chat.name ?? chat.chat_id}`} onClick={() => toggleChatSelection(chatId, !selectedChats.has(chatId))}><Icon name="check" /></button><button type="button" className="chat-open" onClick={() => setDetailChatId(chatId)}><span className="chat-avatar">{(chat.name ?? chatId).slice(0, 1).toUpperCase()}</span><span className="chat-copy"><strong>{chat.name ?? chat.chat_id}</strong><span className="chat-id">{chat.chat_id}</span></span></button><span className={`chat-badge ${failed ? "badge-failed" : status ? "badge-success" : "badge-idle"}`}>{failed ? "失败" : status ? "动作成功" : "无记录"}</span><span className="chat-time">{status?.finishedAt ? new Date(status.finishedAt).toLocaleString() : "今日未执行"}</span><span className={`chat-badge ${status ? "badge-unverified" : "badge-idle"}`} title="当前版本只确认消息已发出，不判断签到结果">{status ? "已发送 · 未验证结果" : "待运行"}</span><Switch checked={chat.enabled !== false} label={`启用 ${chat.name ?? chat.chat_id}`} onChange={(checked) => updateChat(index, { enabled: checked })} />{failed ? <button type="button" className="rerun-chat" aria-label={`重跑 ${chat.name ?? chat.chat_id}`} disabled={busy || Boolean(runtimeSnapshot?.status.activeRun)} onClick={() => void rerunChats([chatId])}>重跑</button> : <button type="button" className="btn-ghost" onClick={() => setDetailChatId(chatId)}>详情</button>}<button type="button" className="btn-ghost danger" onClick={() => { if (!config) return; setConfig({ ...config, chats: config.chats.filter((_item, currentIndex) => currentIndex !== index) }); }}>移除</button></div>; })}{visibleChats.length === 0 && <p className="empty-state">没有符合筛选条件的群组。</p>}</div></div>
             </div>
-          </div>
-        </div>}
-      </section>
-      <section className="runtime-panel" aria-label="运行仪表盘">
-        <div className="section-heading"><div><span className="eyebrow">RUNTIME</span><h2>调度与运行</h2></div><span className={`runtime-phase phase-${runtimeSnapshot?.status.phase ?? "idle"}`}>{runtimeSnapshot?.status.phase ?? "idle"}</span></div>
-        <div className="runtime-controls">
-          <button type="button" disabled={busy || runtimeSnapshot?.status.phase === "scheduled"} onClick={async () => setRuntimeSnapshot(await window.tsSigner.startScheduler())}>启动调度</button>
-          <button type="button" disabled={busy || runtimeSnapshot?.status.phase !== "scheduled"} onClick={async () => setRuntimeSnapshot(await window.tsSigner.stopScheduler())}>停止调度</button>
-          <button type="button" disabled={busy || Boolean(runtimeSnapshot?.status.activeRun)} onClick={async () => { const started = await window.tsSigner.startRun(); if (started.runId) setAuthStatus(`运行已启动：#${started.runId}`); }}>立即运行</button>
-          {runtimeSnapshot?.status.activeRun && <button type="button" onClick={() => void window.tsSigner.cancelRun(runtimeSnapshot.status.activeRun!.runId)}>取消当前轮次</button>}
+            <div className="panel add-groups"><div className="panel-head"><div><div className="panel-title">从 Telegram 对话添加</div><div className="panel-sub">搜索并勾选对话，保存后生效</div></div><button type="button" className="btn btn-sm" disabled={busy} onClick={() => void loadDialogs(dialogSearch)}>{dialogsLoaded ? "重新加载" : "加载对话"}</button></div><div className="panel-body"><form className="dialog-search" onSubmit={(event) => { event.preventDefault(); void loadDialogs(dialogSearch); }}><div className="field"><Icon name="search" /><input aria-label="搜索群组" value={dialogSearch} onChange={(event) => setDialogSearch(event.target.value)} placeholder="按名称、ID 或用户名搜索 Telegram 对话" /></div><button type="submit" className="btn btn-sm" disabled={busy}>搜索</button></form><p className="dialog-count">已加载 {dialogs.length} 项{dialogCursor ? " · 还有更多" : ""} · 已选择 {config?.chats.length ?? 0} 个群组</p><div className="dialog-list" role="list" aria-label="Telegram 对话列表">{dialogs.map((dialog) => <label className="dialog-row" key={dialog.id}><input type="checkbox" checked={Boolean(config?.chats.some((chat) => String(chat.chat_id) === String(dialog.id)))} onChange={(event) => toggleDialog(dialog, event.target.checked)} /><span className="dialog-name">{dialog.name}</span><span className="dialog-meta">{dialog.type} · {dialog.username ? `@${dialog.username}` : dialog.id}</span></label>)}{dialogsLoaded && dialogs.length === 0 && <p className="empty-state">没有匹配的对话。</p>}</div>{dialogCursor && <button className="load-more btn btn-sm" type="button" disabled={busy} onClick={() => void loadDialogs(dialogSearch, dialogCursor)}>加载下一页</button>}</div></div>
+          </section>
+
+          <section className="page" data-page="history" hidden={activePage !== "history"}>
+            <div className="page-head"><div><h1 className="page-title">历史</h1><div className="page-sub">共 {historyPage?.total ?? 0} 轮运行 · 数据保存在本地 history.sqlite</div></div><div className="page-actions"><button type="button" className="btn" onClick={() => void loadHistory()}>刷新</button></div></div>
+            <div className="panel"><div className="toolbar history-filters" role="group" aria-label="历史筛选"><label className="field"><span>开始</span><input type="date" aria-label="历史开始日期" value={historyFilters.from} onChange={(event) => updateHistoryFilter("from", event.target.value)} /></label><label className="field"><span>结束</span><input type="date" aria-label="历史结束日期" value={historyFilters.to} onChange={(event) => updateHistoryFilter("to", event.target.value)} /></label><label className="select">触发<select aria-label="历史触发方式" value={historyFilters.trigger} onChange={(event) => updateHistoryFilter("trigger", event.target.value as typeof historyFilters.trigger)}><option value="">全部</option><option value="scheduled">定时</option><option value="manual">手动</option></select></label><label className="select">群组<select aria-label="历史群组" value={historyFilters.chatId} onChange={(event) => updateHistoryFilter("chatId", event.target.value)}><option value="">全部</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></label><label className="select">结果<select aria-label="历史结果" value={historyFilters.status} onChange={(event) => updateHistoryFilter("status", event.target.value as typeof historyFilters.status)}><option value="">全部</option><option value="success">成功</option><option value="partial">部分失败</option><option value="failed">失败</option><option value="running">运行中</option></select></label><div className="spacer" /><span className="muted">显示最近 {historyPage?.runs.length ?? 0} 条</span></div><div className="runlist">{historyPage?.runs.map((run) => <article className={`history-run ${historyDetails[run.id] ? "open" : ""}`} key={run.id}><button type="button" className="history-run-summary" onClick={() => void toggleHistoryDetails(run.id)}><Icon name="chevron-right" className="chev" /><span className="run-id">#{run.id}</span><span className="run-time">{new Date(run.startedAt).toLocaleString()}</span><span className="run-trigger">{run.trigger === "manual" ? "手动" : "定时"}</span><span className={`chip ${run.executionStatus === "success" ? "c-ok" : run.executionStatus === "failed" ? "c-err" : "c-warn"}`}><span className="dot" />{run.executionStatus === "success" ? "成功" : run.executionStatus === "partial" ? "部分失败" : run.executionStatus === "failed" ? "失败" : "运行中"}</span><span className="run-dur">{run.successfulChats}/{run.chatCount} 群</span></button>{historyDetails[run.id] && <div className="history-detail">{historyDetails[run.id].chats.map((chat) => <div className="chat-result" key={chat.chatId}><strong>{chat.chatName ?? chat.chatId}</strong><span className={`chip ${chat.actionStatus === "success" ? "c-ok" : "c-err"}`}><span className="dot" />{chat.actionStatus === "success" ? "动作成功" : "动作失败"}</span><span className="muted">{chat.confirmationStatus === "unverified" ? "结果未验证" : chat.confirmationStatus}</span>{chat.error && <p className="chat-error">错误：{chat.error}</p>}{chat.actions.map((action) => <p key={action.position}>{action.type}: {action.resultStatus}{action.errorCode ? ` · ${action.errorCode}` : ""}</p>)}{chat.replies.map((reply) => <p key={`${reply.sentMessageId}-${reply.messageId}`}>回复：{reply.text}</p>)}</div>)}</div>}</article>)}{historyPage?.runs.length === 0 && <p className="empty-state">暂无签到历史。</p>}</div>{historyCursor && <button type="button" className="load-more btn btn-sm" onClick={() => void loadHistory(historyCursor)}>加载更多历史</button>}</div>
+          </section>
+
+          <section className="page" data-page="charts" hidden={activePage !== "charts"}>
+            <div className="page-head"><div><h1 className="page-title">统计</h1><div className="page-sub">按本地时区聚合 · {config?.timezone ?? "系统时区"}</div></div><div className="page-actions stats-filters"><button type="button" className={`btn btn-sm ${statsDays === 7 ? "btn-primary" : ""}`} onClick={() => { setStatsDays(7); void loadStats(7); }}>近 7 天</button><button type="button" className={`btn btn-sm ${statsDays === 30 ? "btn-primary" : ""}`} onClick={() => { setStatsDays(30); void loadStats(30); }}>近 30 天</button><select className="select" aria-label="统计群组" value={statsChatId} onChange={(event) => { setStatsChatId(event.target.value); void loadStats(statsDays, event.target.value); }}><option value="">所有群组</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></div></div>
+            <div className="stats"><Stat label="动作成功" value={String(stats.reduce((sum, item) => sum + item.successfulActions, 0))} foot="所选范围" /><Stat label="动作失败" value={String(stats.reduce((sum, item) => sum + item.failedActions, 0))} foot="所选范围" /><Stat label="成功群次" value={String(stats.reduce((sum, item) => sum + item.successfulChats, 0))} foot="按轮次统计" /><Stat label="失败群次" value={String(stats.reduce((sum, item) => sum + item.failedChats, 0))} foot="按轮次统计" /></div>
+            <div className="panel"><div className="panel-head"><div><div className="panel-title">每日动作趋势</div><div className="panel-sub">成功与失败动作数</div></div></div><div className="panel-body"><ActionChart stats={stats} /></div></div>
+          </section>
+
+          <section className="page" data-page="settings" hidden={activePage !== "settings"}>
+            <div className="page-head">
+              <div><h1 className="page-title">设置</h1><div className="page-sub">所有数据保存在本地，不会上传到任何服务器</div></div>
+            </div>
+            <div className="settings">
+              <nav className="settings-nav" aria-label="设置分类">
+                <button type="button" className={settingsSection === "general" ? "on" : ""} onClick={() => setSettingsSection("general")}>通用</button>
+                <button type="button" className={settingsSection === "schedule" ? "on" : ""} onClick={() => setSettingsSection("schedule")}>调度</button>
+                <button type="button" className={settingsSection === "account" ? "on" : ""} onClick={() => setSettingsSection("account")}>账号</button>
+                <button type="button" className={settingsSection === "advanced" ? "on" : ""} onClick={() => setSettingsSection("advanced")}>高级</button>
+              </nav>
+              <div className="settings-content">
+                {settingsSection === "general" && (
+                  <div className="panel">
+                    <div className="panel-head"><div><div className="panel-title">通用</div><div className="panel-sub">工作目录与当前档案</div></div></div>
+                    <div className="rows">
+                      <div className="row">
+                        <div><div className="row-title">工作目录</div><div className="row-sub">存放 config.json、history.sqlite 与 session</div></div>
+                        <div className="row-actions"><span className="mono">{settings?.baseWorkdir ?? "加载中…"}</span><button type="button" className="btn btn-sm" onClick={() => void selectWorkdir()}>更改</button></div>
+                      </div>
+                      <div className="row">
+                        <div><div className="row-title">当前档案</div><div className="row-sub">群组配置、会话和历史按档案隔离</div></div>
+                        <span className="mono">{settings?.activeProfile ?? "default"}</span>
+                      </div>
+                      <div className="row">
+                        <div><div className="row-title">应用连接</div><div className="row-sub">main / preload / core 状态</div></div>
+                        <span className={`chip ${error ? "c-err" : "c-ok"}`} data-testid="app-info"><span className="dot" />{error ? "连接异常" : appInfo ? `${appInfo.appName} ${appInfo.version}` : "连接中…"}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {settingsSection === "schedule" && (
+                  <div className="panel">
+                    <div className="section-heading panel-head"><div><div className="panel-title">调度</div><div className="panel-sub">签到时间、时区与运行间隔</div></div><button type="button" className="btn btn-primary" disabled={!config || busy} onClick={() => void saveConfig()}>保存配置</button></div>
+                    <div className="panel-body">
+                      {config && <div className="config-fields">
+                        <label>签到时间 / Cron<input aria-label="签到时间" value={config.sign_at} onChange={(event) => setConfig({ ...config, sign_at: event.target.value })} /></label>
+                        <label>时区<input aria-label="时区" value={config.timezone ?? ""} placeholder="系统时区" onChange={(event) => setConfig({ ...config, timezone: event.target.value || undefined })} /></label>
+                        <label>群间隔（秒）<input type="number" min="0" value={config.sign_interval} onChange={(event) => setConfig({ ...config, sign_interval: Number(event.target.value) })} /></label>
+                        <label>随机延迟（秒）<input type="number" min="0" value={config.random_seconds} onChange={(event) => setConfig({ ...config, random_seconds: Number(event.target.value) })} /></label>
+                        <label>回复等待（秒）<input aria-label="回复等待时间" type="number" min="5" max="300" value={config.reply_timeout_seconds} onChange={(event) => setConfig({ ...config, reply_timeout_seconds: Number(event.target.value) })} /></label>
+                      </div>}
+                    </div>
+                  </div>
+                )}
+                {settingsSection === "account" && (
+                  <div className="settings-stack">
+                    <div className="panel">
+                      <div className="panel-head"><div><div className="panel-title">档案</div><div className="panel-sub">创建或切换 Telegram 账号</div></div></div>
+                      <div className="panel-body"><form className="profile-create" onSubmit={(event) => { event.preventDefault(); void createProfile(); }}><input aria-label="新档案名称" value={newProfileName} onChange={(event) => setNewProfileName(event.target.value)} placeholder="新建档案名称" /><button type="submit" className="btn" disabled={!newProfileName.trim()}>创建档案</button></form></div>
+                    </div>
+                    <div className="panel auth-panel">
+                      <div className="panel-head"><div><div className="panel-title">Telegram 登录</div><div className="panel-sub">登录成功后即可读取对话和运行签到</div></div></div>
+                      <div className="panel-body">
+                        <form onSubmit={(event) => { event.preventDefault(); void startAuth(); }}><input aria-label="API ID" inputMode="numeric" value={apiId} onChange={(event) => setApiId(event.target.value)} placeholder="API ID" /><input aria-label="API Hash" type="password" value={apiHash} onChange={(event) => setApiHash(event.target.value)} placeholder="API Hash" /><button type="submit" className="btn btn-primary" disabled={!apiId || !apiHash || Boolean(authId)}>开始登录</button></form>
+                        {authPrompt && <form onSubmit={(event) => void submitAuth(event)}><label>{authPrompt.kind === "phone" ? "手机号" : authPrompt.kind === "code" ? "验证码" : "两步验证密码"}<input name="auth-response" autoComplete={authPrompt.kind === "password" ? "current-password" : "one-time-code"} type={authPrompt.kind === "password" ? "password" : "text"} required autoFocus /></label><button type="submit" className="btn btn-primary">提交</button><button type="button" className="btn" onClick={() => authId && void window.tsSigner.cancelAuth(authId)}>取消登录</button></form>}
+                        {authStatus && <p role="status" className="status-message">{authStatus}</p>}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {settingsSection === "advanced" && (
+                  <div className="panel">
+                    <div className="panel-head"><div><div className="panel-title">高级</div><div className="panel-sub">危险操作不可撤销</div></div></div>
+                    <div className="rows">
+                      <div className="row"><div><div className="row-title">清空历史记录</div><div className="row-sub">删除运行记录与观察到的回复，保留检查点、配置和登录状态</div></div><button type="button" className="btn btn-sm btn-danger" onClick={clearHistory}>清空历史</button></div>
+                      <div className="row"><div><div className="row-title">重置调度检查点</div><div className="row-sub">清空「今日已签」标记，下一次调度会立即再跑一轮，历史保留</div></div><button type="button" className="btn btn-sm btn-danger" onClick={resetCheckpoint}>重置检查点</button></div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
-        <p className="runtime-summary">下一次运行：{runtimeSnapshot?.status.nextRunAt ? new Date(runtimeSnapshot.status.nextRunAt).toLocaleString() : "未计划"} · 进度：{runtimeSnapshot?.status.activeRun ? `${runtimeSnapshot.status.activeRun.completedChats}/${runtimeSnapshot.status.activeRun.totalChats}` : "空闲"} · 最近事件 #{runtimeSnapshot?.latestEventSequence ?? 0}</p>
-        <div className="runtime-log" aria-label="运行日志">{runtimeEvents.slice(-50).map((item) => <div key={item.sequence}><span>#{item.sequence}</span><code>{describeRuntimeEvent(item.event)}</code></div>)}</div>
-      </section>
-      <section className="history-panel" aria-label="历史与统计">
-        <div className="section-heading"><div><span className="eyebrow">HISTORY</span><h2>签到历史</h2></div><div className="history-maintenance"><button type="button" onClick={() => { if (window.confirm("清空签到历史？检查点会保留。")) void window.tsSigner.clearHistory().then(() => { setHistoryPage(undefined); void loadHistory(); void loadStats(); }); }}>清空历史</button><button type="button" onClick={() => { if (window.confirm("重置签到检查点？历史记录会保留。")) void window.tsSigner.resetCheckpoint(); }}>重置检查点</button></div></div>
-        <div className="history-filters" role="group" aria-label="历史筛选">
-          <label>开始日期<input type="date" aria-label="历史开始日期" value={historyFilters.from} onChange={(event) => updateHistoryFilter("from", event.target.value)} /></label>
-          <label>结束日期<input type="date" aria-label="历史结束日期" value={historyFilters.to} onChange={(event) => updateHistoryFilter("to", event.target.value)} /></label>
-          <label>触发方式<select aria-label="历史触发方式" value={historyFilters.trigger} onChange={(event) => updateHistoryFilter("trigger", event.target.value as typeof historyFilters.trigger)}><option value="">全部</option><option value="scheduled">定时</option><option value="manual">手动</option></select></label>
-          <label>群组<select aria-label="历史群组" value={historyFilters.chatId} onChange={(event) => updateHistoryFilter("chatId", event.target.value)}><option value="">全部</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></label>
-          <label>结果<select aria-label="历史结果" value={historyFilters.status} onChange={(event) => updateHistoryFilter("status", event.target.value as typeof historyFilters.status)}><option value="">全部</option><option value="success">成功</option><option value="partial">部分失败</option><option value="failed">失败</option><option value="running">运行中</option></select></label>
-        </div>
-        <p className="dialog-count">共 {historyPage?.total ?? 0} 轮运行</p>
-        <div className="history-list">
-          {historyPage?.runs.map((run) => <article className="history-run" key={run.id}>
-            <button type="button" className="history-run-summary" onClick={() => void toggleHistoryDetails(run.id)}><span>#{run.id} · {new Date(run.startedAt).toLocaleString()}</span><span>{run.executionStatus === "success" ? "成功" : run.executionStatus === "partial" ? "部分失败" : run.executionStatus === "failed" ? "失败" : "运行中"} · {run.trigger === "manual" ? "手动" : "定时"} · {run.successfulChats}/{run.chatCount} 群已发送</span></button>
-            {historyDetails[run.id] && <div className="history-detail">{historyDetails[run.id].chats.map((chat) => <div key={chat.chatId}><strong>{chat.chatName ?? chat.chatId}</strong><span>{chat.actionStatus === "success" ? "动作成功" : "动作失败"} · {chat.confirmationStatus === "unverified" ? "结果未验证" : chat.confirmationStatus}</span>{chat.error && <p className="chat-error">错误：{chat.error}</p>}{chat.actions.map((action) => <p key={action.position}>{action.type}: {action.resultStatus}{action.errorCode ? ` · ${action.errorCode}` : ""}</p>)}{chat.replies.map((reply) => <p key={`${reply.sentMessageId}-${reply.messageId}`}>回复：{reply.text}</p>)}</div>)}</div>}
-          </article>)}
-          {historyPage?.runs.length === 0 && <p className="empty-state">暂无签到历史。</p>}
-        </div>
-        {historyCursor && <button type="button" className="load-more" onClick={() => void loadHistory(historyCursor)}>加载更多历史</button>}
-        <div className="stats-heading"><div><span className="eyebrow">DAILY ACTIONS</span><h2>动作统计</h2></div><div className="stats-filters"><button type="button" onClick={() => { setStatsDays(7); void loadStats(7); }}>近 7 天</button><button type="button" onClick={() => { setStatsDays(30); void loadStats(30); }}>近 30 天</button><select aria-label="统计群组" value={statsChatId} onChange={(event) => { setStatsChatId(event.target.value); void loadStats(statsDays, event.target.value); }}><option value="">所有群组</option>{config?.chats.map((chat) => <option key={chat.chat_id} value={String(chat.chat_id)}>{chat.name ?? chat.chat_id}</option>)}</select></div></div>
-        <ActionChart stats={stats} />
-      </section>
-      {detailChatId && config && (() => {
-        const index = config.chats.findIndex((chat) => String(chat.chat_id) === detailChatId);
-        if (index < 0) return null;
-        const chat = config.chats[index];
-        const status = chatStatuses[detailChatId];
-        return <aside className="detail-drawer" aria-label="群组详情">
-          <div className="detail-drawer-heading"><div><span className="eyebrow">CHAT DETAIL</span><h2>{chat.name ?? chat.chat_id}</h2></div><button type="button" onClick={() => setDetailChatId(undefined)}>关闭</button></div>
-          <p className="detail-meta">ID {chat.chat_id} · {chat.enabled === false ? "已停用" : "已启用"} · {status?.finishedAt ? `最近执行 ${new Date(status.finishedAt).toLocaleString()}` : "今日未执行"}</p>
-          {status?.error && <p className="chat-error">最近错误：{status.error}</p>}
-          {status && <p className="detail-note">动作已发送成功；当前版本不判断签到是否被接受，等待补充回复规则。</p>}
-          {status?.latestReply && <div className="latest-reply"><span>最近回复 · {status.latestReply.senderName}{status.latestReply.senderType === "bot" ? "（机器人）" : ""} · {new Date(status.latestReply.receivedAt).toLocaleString()}</span><p>{status.latestReply.text}</p></div>}
-          <div className="config-fields"><label>动作间隔（秒）<input type="number" min="0" value={chat.action_interval} onChange={(event) => updateChat(index, { action_interval: Number(event.target.value) })} /></label><label>清理延迟（秒）<input type="number" min="0" value={chat.delete_after ?? ""} onChange={(event) => updateChat(index, { delete_after: event.target.value ? Number(event.target.value) : null })} /></label></div>
-          {chat.actions.map((action, actionIndex) => <div className="action-edit" key={actionIndex}><select aria-label="动作类型" value={action.type} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { type: event.target.value as "send_text" | "click_keyboard_by_text", text: item.text } : item) })}><option value="send_text">发送文本</option><option value="click_keyboard_by_text">点击按钮</option></select><input aria-label="动作内容" value={action.text} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { ...item, text: event.target.value } : item) })} /><button type="button" onClick={() => updateChat(index, { actions: chat.actions.filter((_item, position) => position !== actionIndex) })} disabled={chat.actions.length < 2}>删除动作</button></div>)}
-          <button type="button" onClick={() => updateChat(index, { actions: [...chat.actions, { type: "send_text", text: "签到" }] })}>添加动作</button>
-          <button type="button" onClick={() => void saveConfig()}>保存配置</button>
-        </aside>;
-      })()}
-      <section className="settings-panel" aria-label="应用设置"><div className="section-heading"><div><span className="eyebrow">SETTINGS</span><h2>数据目录</h2></div><button type="button" onClick={() => void selectWorkdir()}>更改工作目录</button></div><code>{settings?.baseWorkdir ?? "加载中…"}</code><p>当前档案：{settings?.activeProfile ?? ""} · 历史清理和检查点重置可在历史区域分别操作。</p></section>
+      </div>
+      {detailChatId && config && (() => { const index = config.chats.findIndex((chat) => String(chat.chat_id) === detailChatId); if (index < 0) return null; const chat = config.chats[index]; const status = chatStatuses[detailChatId]; return <aside className="detail-drawer" aria-label="群组详情"><div className="detail-drawer-heading"><div><div className="drawer-title">{chat.name ?? chat.chat_id}</div><div className="detail-meta">ID {chat.chat_id}</div></div><button type="button" className="drawer-close" onClick={() => setDetailChatId(undefined)}>×</button></div><div className="drawer-section"><div className="section-title">概览</div><div className="kv"><span>状态</span><span className={`chip ${status?.actionStatus === "failed" ? "c-err" : status ? "c-ok" : "c-mute"}`}><span className="dot" />{status?.actionStatus === "failed" ? "失败" : status ? "已发送 · 未验证" : "无记录"}</span></div><div className="kv"><span>最近执行</span><span>{status?.finishedAt ? new Date(status.finishedAt).toLocaleString() : "今日未执行"}</span></div><div className="kv"><span>启用</span><Switch checked={chat.enabled !== false} label="启用群组" onChange={(checked) => updateChat(index, { enabled: checked })} /></div>{status?.error && <p className="chat-error">最近错误：{status.error}</p>}{status?.latestReply && <div className="latest-reply"><span>最近回复 · {status.latestReply.senderName}{status.latestReply.senderType === "bot" ? "（机器人）" : ""} · {new Date(status.latestReply.receivedAt).toLocaleString()}</span><p>{status.latestReply.text}</p></div>}</div><div className="drawer-section"><div className="section-title">动作 <span className="muted">按顺序执行</span></div>{chat.actions.map((action, actionIndex) => <div className="action-card" key={actionIndex}><div className="top"><span className="tag">{action.type === "send_text" ? "TEXT" : "BUTTON"}</span><span>动作 {actionIndex + 1}</span></div><input aria-label="动作内容" value={action.text} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { ...item, text: event.target.value } : item) })} /><div className="meta"><select aria-label="动作类型" value={action.type} onChange={(event) => updateChat(index, { actions: chat.actions.map((item, position) => position === actionIndex ? { type: event.target.value as "send_text" | "click_keyboard_by_text", text: item.text } : item) })}><option value="send_text">发送文本</option><option value="click_keyboard_by_text">点击按钮</option></select><button type="button" className="btn-ghost danger" disabled={chat.actions.length < 2} onClick={() => updateChat(index, { actions: chat.actions.filter((_item, position) => position !== actionIndex) })}>删除</button></div></div>)}<button type="button" className="btn btn-sm" onClick={() => updateChat(index, { actions: [...chat.actions, { type: "send_text", text: "签到" }] })}>添加动作</button></div><div className="drawer-section"><div className="section-title">运行参数</div><div className="config-fields"><label>动作间隔（秒）<input type="number" min="0" value={chat.action_interval} onChange={(event) => updateChat(index, { action_interval: Number(event.target.value) })} /></label><label>清理延迟（秒）<input type="number" min="0" value={chat.delete_after ?? ""} onChange={(event) => updateChat(index, { delete_after: event.target.value ? Number(event.target.value) : null })} /></label></div></div><div className="drawer-foot"><button type="button" className="btn" onClick={() => setDetailChatId(undefined)}>取消</button><button type="button" className="btn btn-primary" disabled={busy} onClick={() => void saveConfig()}>保存配置</button></div></aside>; })()}
+      {error && <div className="toast err"><span className="toast-dot" />{error}</div>}
     </main>
   );
+}
+
+type IconName = "grid" | "users" | "clock" | "chart" | "gear" | "search" | "play" | "pause" | "refresh" | "plus" | "check" | "chevron-down" | "chevron-right";
+
+function Icon({ name, className }: { name: IconName; className?: string }) {
+  const paths: Record<IconName, React.ReactNode> = {
+    grid: <><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2" /><rect x="9" y="9" width="4.5" height="4.5" rx="1.2" /></>,
+    users: <><circle cx="6" cy="6.2" r="2.4" /><path d="M2.2 13.2c0-2 1.7-3.4 3.8-3.4s3.8 1.4 3.8 3.4" /><path d="M10.4 4.1a2.2 2.2 0 0 1 0 4.2" /><path d="M11.4 9.9c1.5.3 2.4 1.5 2.4 3.1" /></>,
+    clock: <><circle cx="8" cy="8" r="5.6" /><path d="M8 5.1V8l1.9 1.2" /></>,
+    chart: <><path d="M2.4 12.6 6 8.9l2.6 2.1 5-6" /><path d="M13.6 8.4V5h-3.4" /></>,
+    gear: <><circle cx="8" cy="8" r="2.1" /><path d="M8 1.9v1.5M8 12.6v1.5M1.9 8h1.5M12.6 8h1.5M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" /></>,
+    search: <><circle cx="7.2" cy="7.2" r="4.4" /><path d="m10.5 10.5 3 3" /></>,
+    play: <path d="M5.6 3.9v8.2l6.6-4.1z" fill="currentColor" stroke="none" />,
+    pause: <><rect x="5" y="4" width="2" height="8" rx=".6" fill="currentColor" stroke="none" /><rect x="9" y="4" width="2" height="8" rx=".6" fill="currentColor" stroke="none" /></>,
+    refresh: <><path d="M13 8a5 5 0 1 1-1.5-3.6" /><path d="M13 2.8v3.1H9.9" /></>,
+    plus: <path d="M8 3.2v9.6M3.2 8h9.6" />,
+    check: <path d="m3.4 8.3 3 3 6.2-6.6" />,
+    "chevron-down": <path d="m4.5 6.2 3.5 3.6 3.5-3.6" />,
+    "chevron-right": <path d="m6.2 4.5 3.6 3.5-3.6 3.5" />,
+  };
+  return <svg className={className} viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function NavItem({ page, current, label, icon, count, onSelect }: { page: "dashboard" | "groups" | "history" | "charts" | "settings"; current: string; label: string; icon: IconName; count?: number; onSelect: (page: "dashboard" | "groups" | "history" | "charts" | "settings") => void }) {
+  return <button type="button" className={`nav-item ${current === page ? "active" : ""}`} data-page-nav={page} onClick={() => onSelect(page)}><Icon name={icon} /><span>{label}</span>{count !== undefined && <span className="count">{count}</span>}</button>;
+}
+
+function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {
+  return <button type="button" className="switch" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} />;
+}
+
+function Stat({ label, value, foot }: { label: string; value: string; foot: string }) {
+  return <div className="stat"><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className="stat-foot">{foot}</div></div>;
+}
+
+function formatTime(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 
