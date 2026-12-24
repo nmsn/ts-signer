@@ -4,6 +4,9 @@
     "rootDir": ".",
     "outDir": "out",
     "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./src/renderer/*"]
+    },
     "types": ["node", "vite/client"]
   },
   "include": ["src/**/*", "electron.vite.config.ts"],

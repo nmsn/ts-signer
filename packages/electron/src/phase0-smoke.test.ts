@@ -115,6 +115,40 @@ describe("Electron Phase 0", () => {
     expect(result.profiles.map((profile) => profile.name)).toContain("personal");
   }, 30_000);
 
+  it("renders shadcn controls for profile, chat enablement, and schedule numbers", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-controls-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-controls-data-");
+    await fs.mkdir(path.join(workdir, "accounts", "personal"), { recursive: true });
+    const controlConfig = JSON.stringify({
+      version: 2,
+      sign_at: "0 8 * * *",
+      random_seconds: 0,
+      sign_interval: 1,
+      timezone: "UTC",
+      chats: [{ chat_id: "-1001", name: "control group", enabled: true, delete_after: null, action_interval: 1, actions: [{ type: "send_text", text: "签到" }] }],
+    });
+    await fs.writeFile(path.join(workdir, "config.json"), controlConfig);
+    await fs.writeFile(path.join(workdir, "accounts", "personal", "config.json"), controlConfig);
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callControlMigrationFlow(target.webSocketDebuggerUrl);
+    expect(result.profileRole).toBe("combobox");
+    expect(result.profileSlot).toBe("select-trigger");
+    expect(result.activeProfile).toBe("personal");
+    expect(result.switchSlot).toBe("switch");
+    expect(result.switchBefore).toBe("true");
+    expect(result.switchAfter).toBe("false");
+    expect(result.inputSlots).toEqual(["input", "input", "input"]);
+    expect(result.saved).toMatchObject({ sign_interval: 7, random_seconds: 3, reply_timeout_seconds: 120, enabled: false });
+  }, 30_000);
+
   it("logs out the active profile after stopping runtime and cancelling login", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-logout-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-logout-data-");
@@ -909,6 +943,110 @@ async function callProfileCreation(
   }
 }
 
+async function callControlMigrationFlow(webSocketUrl: string): Promise<{
+  profileRole: string;
+  profileSlot: string;
+  activeProfile: string;
+  switchSlot: string;
+  switchBefore: string;
+  switchAfter: string;
+  inputSlots: string[];
+  saved: { sign_interval: number; random_seconds: number; reply_timeout_seconds: number; enabled: boolean };
+}> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `(async () => {
+      async function waitFor(find) {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const result = await find();
+          if (result) return result;
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        throw new Error("Controls did not reach the expected state");
+      }
+      const press = (element, key) => {
+        element.focus();
+        element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      };
+      const trigger = await waitFor(() => document.querySelector('button[aria-label="当前档案"]'));
+      const profileRole = trigger.getAttribute('role') ?? '';
+      const profileSlot = trigger.getAttribute('data-slot') ?? '';
+      press(trigger, 'Enter');
+      const personal = await waitFor(() => [...document.querySelectorAll('[role="listbox"] [role="option"]')]
+        .find(option => option.textContent.trim() === 'personal'));
+      press(personal, 'Enter');
+      const activeProfile = await waitFor(async () => {
+        const settings = await window.tsSigner.getSettings();
+        return settings.activeProfile === 'personal' ? settings.activeProfile : undefined;
+      });
+      (await waitFor(() => [...document.querySelectorAll('.nav-item')].find(button => button.textContent.includes('群组')))).click();
+      const switchEl = await waitFor(() => document.querySelector('.chat-row [data-slot="switch"]'));
+      const switchSlot = switchEl.getAttribute('data-slot') ?? '';
+      const switchBefore = switchEl.getAttribute('aria-checked') ?? '';
+      switchEl.click();
+      const switchAfter = await waitFor(() => {
+        const value = document.querySelector('.chat-row [data-slot="switch"]')?.getAttribute('aria-checked');
+        return value === 'false' ? value : undefined;
+      });
+      (await waitFor(() => [...document.querySelectorAll('.nav-item')].find(button => button.textContent.includes('设置')))).click();
+      (await waitFor(() => [...document.querySelectorAll('.settings-nav button')].find(button => button.textContent === '调度'))).click();
+      const numberInputs = await waitFor(() => {
+        const inputs = [...document.querySelectorAll('.config-fields input[data-slot="input"]')];
+        return inputs.length === 3 ? inputs : undefined;
+      });
+      const inputSlots = numberInputs.map(input => input.getAttribute('data-slot') ?? '');
+      const setValue = (input, value) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      setValue(numberInputs[0], '7');
+      setValue(numberInputs[1], '3');
+      setValue(numberInputs[2], '120');
+      (await waitFor(() => [...document.querySelectorAll('.page[data-page="settings"] button')].find(button => button.textContent === '保存配置'))).click();
+      const saved = await waitFor(async () => {
+        const { config } = await window.tsSigner.getConfig();
+        return config.sign_interval === 7 && config.random_seconds === 3 && config.reply_timeout_seconds === 120
+          ? { sign_interval: config.sign_interval, random_seconds: config.random_seconds, reply_timeout_seconds: config.reply_timeout_seconds, enabled: config.chats[0].enabled !== false }
+          : undefined;
+      });
+      return { profileRole, profileSlot, activeProfile, switchSlot, switchBefore, switchAfter, inputSlots, saved };
+    })()`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Control migration flow timed out")), 15_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as {
+          id?: number;
+          error?: { message: string };
+          result?: { result?: { value?: unknown; description?: string }; exceptionDetails?: { text?: string } };
+        };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.error) reject(new Error(response.error.message));
+        else if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{
+      profileRole: string;
+      profileSlot: string;
+      activeProfile: string;
+      switchSlot: string;
+      switchBefore: string;
+      switchAfter: string;
+      inputSlots: string[];
+      saved: { sign_interval: number; random_seconds: number; reply_timeout_seconds: number; enabled: boolean };
+    }>;
+  } finally {
+    socket.close();
+  }
+}
+
 async function callAuthFlow(webSocketUrl: string): Promise<Array<{ type: string; user?: { id: string; firstName: string } }>> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
@@ -1161,12 +1299,18 @@ async function callScheduleTimeFlow(webSocketUrl: string): Promise<{ preservedSc
       });
       await save();
       convert.click();
-      const hour = await waitFor(() => document.querySelector('select[aria-label="签到小时"]'));
-      const minute = await waitFor(() => document.querySelector('select[aria-label="签到分钟"]'));
-      for (const [select, value] of [[hour, '00'], [minute, '59']]) {
-        select.value = value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        await new Promise(resolve => setTimeout(resolve, 0));
+      const picker = (label) => waitFor(() => document.querySelector('button[role="combobox"][aria-label="' + label + '"]'));
+      const pressEnter = (element) => {
+        element.focus();
+        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      };
+      for (const [label, value] of [['签到小时', '00'], ['签到分钟', '59']]) {
+        const trigger = await picker(label);
+        pressEnter(trigger);
+        const option = await waitFor(() => [...document.querySelectorAll('[role="listbox"] [role="option"]')]
+          .find(element => element.textContent.trim() === value));
+        pressEnter(option);
+        await waitFor(() => trigger.getAttribute('aria-expanded') === 'false' && trigger.textContent.trim() === value);
       }
       (await save()).click();
       const saved = await waitFor(async () => {
@@ -1175,9 +1319,9 @@ async function callScheduleTimeFlow(webSocketUrl: string): Promise<{ preservedSc
       });
       (await button('.settings-nav button', '通用')).click();
       (await button('.settings-nav button', '调度')).click();
-      const savedHour = await waitFor(() => document.querySelector('select[aria-label="签到小时"]'));
-      const savedMinute = await waitFor(() => document.querySelector('select[aria-label="签到分钟"]'));
-      return { preservedSchedule: preserved.sign_at, newSchedule: saved.sign_at, displayedTime: savedHour.value + ':' + savedMinute.value };
+      const savedHour = await picker('签到小时');
+      const savedMinute = await picker('签到分钟');
+      return { preservedSchedule: preserved.sign_at, newSchedule: saved.sign_at, displayedTime: savedHour.textContent.trim() + ':' + savedMinute.textContent.trim() };
     })()`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Schedule picker flow timed out")), 12_000);

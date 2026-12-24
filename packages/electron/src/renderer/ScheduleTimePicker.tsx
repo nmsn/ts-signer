@@ -1,3 +1,5 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.js";
+
 type DailyTime = { hour: string; minute: string };
 
 const hours = Array.from({ length: 24 }, (_, hour) => formatPart(hour));
@@ -40,23 +42,21 @@ export function ScheduleTimePicker({ schedule, onChange, disabled }: {
       {time ? (
         <div className="schedule-time-controls">
           <span>每天</span>
-          <select
-            aria-label="签到小时"
+          <TimePartSelect
+            label="签到小时"
             value={time.hour}
+            options={hours}
             disabled={disabled}
-            onChange={(event) => selectTime(event.currentTarget.value, time.minute)}
-          >
-            {hours.map((hour) => <option key={hour}>{hour}</option>)}
-          </select>
+            onChange={(hour) => selectTime(hour, time.minute)}
+          />
           <span aria-hidden="true">时</span>
-          <select
-            aria-label="签到分钟"
+          <TimePartSelect
+            label="签到分钟"
             value={time.minute}
+            options={minutes}
             disabled={disabled}
-            onChange={(event) => selectTime(time.hour, event.currentTarget.value)}
-          >
-            {minutes.map((minute) => <option key={minute}>{minute}</option>)}
-          </select>
+            onChange={(minute) => selectTime(time.hour, minute)}
+          />
           <span aria-hidden="true">分</span>
         </div>
       ) : (
@@ -68,5 +68,28 @@ export function ScheduleTimePicker({ schedule, onChange, disabled }: {
         </div>
       )}
     </div>
+  );
+}
+
+function TimePartSelect({ label, value, options, onChange, disabled }: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
+      <SelectTrigger aria-label={label} size="sm" className="min-w-16 px-2 text-xs tabular-nums data-[size=sm]:h-[30px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" align="start" className="max-h-64 min-w-(--radix-select-trigger-width)">
+        {options.map((option) => (
+          <SelectItem key={option} value={option} className="text-xs tabular-nums">
+            {option}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
