@@ -158,6 +158,23 @@ describe("Electron Phase 0", () => {
     expect(events.at(-1)).toMatchObject({ type: "auth-finished", user: { id: 42, firstName: "Smoke User" } });
   }, 30_000);
 
+  it("keeps the login prompt input and submit buttons on one row", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-auth-row-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-auth-row-data-");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_AUTH: "1", TG_API_ID: "6111111", TG_API_HASH: "c".repeat(32) },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callAuthPromptLayout(target.webSocketDebuggerUrl);
+    expect(result.hasPrompt).toBe(true);
+    expect(result.sameRow).toBe(true);
+  }, 30_000);
+
   it("shows app-level credentials and logs in without re-entering them", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-credentials-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-credentials-data-");
@@ -916,6 +933,58 @@ async function callLogoutFlow(webSocketUrl: string): Promise<{ statusLabelBefore
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ statusLabelBefore: string; statusLabelAfter: string; hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callAuthPromptLayout(webSocketUrl: string): Promise<{ hasPrompt: boolean; sameRow: boolean }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 200; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        document.querySelector('[data-page-nav="settings"]')?.click();
+        await waitFor(() => [...document.querySelectorAll('.settings-nav button')].find(button => button.textContent === '账号'));
+        [...document.querySelectorAll('.settings-nav button')].find(button => button.textContent === '账号')?.click();
+        await waitFor(() => document.querySelector('.auth-actions button'));
+        let authId = '';
+        const promptArrived = new Promise(done => {
+          const off = window.tsSigner.onAuthEvent(event => {
+            if (event.type === 'auth-prompt') { authId = event.authId; off(); done(true); }
+          });
+        });
+        document.querySelector('.auth-actions button')?.click();
+        const hasPrompt = await waitFor(() => document.querySelector('.auth-response-form input'));
+        await promptArrived;
+        if (!hasPrompt) { resolve({ hasPrompt: false, sameRow: false }); return; }
+        const input = document.querySelector('.auth-response-form input');
+        const submit = [...document.querySelectorAll('.auth-response-form button')].find(button => button.textContent === '提交');
+        const inputRect = input.getBoundingClientRect();
+        const submitRect = submit.getBoundingClientRect();
+        const inputCenter = inputRect.top + inputRect.height / 2;
+        const submitCenter = submitRect.top + submitRect.height / 2;
+        const sameRow = Math.abs(inputCenter - submitCenter) <= 2 && submitRect.left > inputRect.left;
+        if (authId) await window.tsSigner.cancelAuth(authId);
+        resolve({ hasPrompt, sameRow });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Auth prompt layout timed out")), 15_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ hasPrompt: boolean; sameRow: boolean }>;
   } finally {
     socket.close();
   }
