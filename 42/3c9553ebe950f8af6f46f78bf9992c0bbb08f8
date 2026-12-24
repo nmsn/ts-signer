@@ -1,0 +1,30 @@
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_cdde79c4e67cb6 1377-1378,1385-1398,1417
+packages/electron/src/renderer/ScheduleTimePicker.tsx
+  s_9bbb24ba12df79::t_cdde79c4e67cb6 1-72
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_cdde79c4e67cb6 3,594-598
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_8ab1c06b6bf645 221-237,239-245,1132-1175,1181-1186,1188-1193,1196-1198
+  s_9bbb24ba12df79::t_05ad2dff157919 1176-1180,1194
+  s_9bbb24ba12df79::t_ae628d3ab062f8 238,1187,1195
+  s_9bbb24ba12df79::t_6da529dfb12073 607,642
+  s_9bbb24ba12df79::t_0aaa7afb0e7732 1199-1201
+  s_9bbb24ba12df79::t_63228ffd3d7fd4 1202-1203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "423c9553ebe950f8af6f46f78bf9992c0bbb08f8",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
