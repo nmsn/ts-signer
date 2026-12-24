@@ -1,0 +1,38 @@
+packages/electron/src/renderer/ui.css
+  s_9bbb24ba12df79::t_d1bf2fb6627d21 8
+packages/electron/design/shadcn-ui.md
+  s_9bbb24ba12df79::t_a0184c163a29d1 5
+packages/electron/src/renderer/components/ui/input.tsx
+  s_9bbb24ba12df79::t_933b9a3178ebb9 10
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_662b71aba552ba 968,974,1005
+  s_9bbb24ba12df79::t_851b0a46730adb 1032-1034
+  s_9bbb24ba12df79::t_aec26b6ac125a6 152
+  s_9bbb24ba12df79::t_9ab967c7a6593b 148,1003
+  s_9bbb24ba12df79::t_d0b76cb753e3e4 1017,1019,1021,1025,1027,1029
+  s_9bbb24ba12df79::t_07c01fe25617e7 959,1030,1063
+  s_9bbb24ba12df79::t_445509970b1d3d 151
+  s_9bbb24ba12df79::t_bfae6f3774e849 149-150,957-958,1007-1010,1022-1024,1026,1028,1035,1061-1062
+packages/electron/src/renderer/NumberStepper.tsx
+  s_9bbb24ba12df79::t_933b9a3178ebb9 1-67
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_b43f055491a021 4,603-605
+packages/electron/src/renderer/components/ui/input-group.tsx
+  s_9bbb24ba12df79::t_933b9a3178ebb9 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "293217561a1f7f2b303d0baa46631c8c4d263a86",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
