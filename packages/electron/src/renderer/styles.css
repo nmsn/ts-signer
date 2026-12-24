@@ -104,7 +104,7 @@ svg {
 
 .workspace {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 14px;
+  grid-template-columns: 28px minmax(0, 1fr) 14px;
   align-items: center;
   gap: 9px;
   width: 100%;
@@ -119,16 +119,8 @@ svg {
 }
 
 .ws-logo {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
+  display: block;
   border-radius: 6px;
-  background: linear-gradient(145deg, #6d78e8, #4a55c4);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
 }
 
 .ws-copy {
@@ -1332,6 +1324,37 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.app-icon-row,
+.app-icon-options {
+  flex-wrap: wrap;
+}
+
+.app-icon-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px 5px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.app-icon-option img {
+  border-radius: 4px;
+}
+
+.app-icon-option:hover:not(:disabled),
+.app-icon-option[aria-pressed="true"] {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.app-icon-option[aria-pressed="true"] {
+  border-color: var(--accent-2);
 }
 
 .mono {

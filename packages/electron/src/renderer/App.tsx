@@ -2,15 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
+import { APP_ICON_FILES, DEFAULT_APP_ICON, type AppIcon } from "../shared/app-icon.js";
 import type { DesktopSettings } from "../shared/workspace.js";
 import type { AppCredentialsStatus, AuthEvent, AuthPromptEvent, DailyStatsResult, DialogPageResult, HistoryPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
 import type { ChatRunStatus, SignerConfig, DialogSummary } from "@ts-signer/core";
+
+const appIconOptions = [
+  { id: "classic", label: "原版" },
+  { id: "dark", label: "深色版" },
+] as const;
 
 export function App() {
   const [activePage, setActivePage] = useState<"dashboard" | "groups" | "history" | "charts" | "settings">("dashboard");
   const [settingsSection, setSettingsSection] = useState<"general" | "schedule" | "account" | "advanced">("general");
   const [appInfo, setAppInfo] = useState<AppInfo>();
   const [settings, setSettings] = useState<DesktopSettings>();
+  const [savingAppIcon, setSavingAppIcon] = useState(false);
+  const appIcon = settings?.appIcon ?? DEFAULT_APP_ICON;
+  const appIconUrl = `/${APP_ICON_FILES[appIcon]}`;
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
   const activeProfile = profiles.find((profile) => profile.name === (settings?.activeProfile ?? "default"));
   const [error, setError] = useState<string>();
@@ -46,6 +55,10 @@ export function App() {
   const [bulkActions, setBulkActions] = useState("");
   const chatTableRef = useRef<HTMLDivElement>(null);
   const [historyFilters, setHistoryFilters] = useState<{ from: string; to: string; trigger: "" | "scheduled" | "manual"; chatId: string; status: "" | "success" | "partial" | "failed" | "running" }>({ from: "", to: "", trigger: "", chatId: "", status: "" });
+
+  useEffect(() => {
+    document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", appIconUrl);
+  }, [appIconUrl]);
 
   useEffect(() => {
     let lastSequence = 0;
@@ -139,13 +152,9 @@ export function App() {
 
   async function changeProfile(name: string) {
     try {
-      const snapshot = await window.tsSigner.selectProfile(name);
-      setSettings({
-        baseWorkdir: snapshot.baseWorkdir,
-        activeProfile: snapshot.activeProfile,
-        activeWorkdir: snapshot.activeWorkdir,
-      });
-      setProfiles(snapshot.profiles);
+      const { profiles: nextProfiles, ...nextSettings } = await window.tsSigner.selectProfile(name);
+      setSettings(nextSettings);
+      setProfiles(nextProfiles);
       await reloadConfig();
       const runtime = await window.tsSigner.getRuntimeStatus();
       setRuntimeSnapshot(runtime);
@@ -170,13 +179,9 @@ export function App() {
 
   async function createProfile() {
     try {
-      const snapshot = await window.tsSigner.createProfile(newProfileName);
-      setSettings({
-        baseWorkdir: snapshot.baseWorkdir,
-        activeProfile: snapshot.activeProfile,
-        activeWorkdir: snapshot.activeWorkdir,
-      });
-      setProfiles(snapshot.profiles);
+      const { profiles: nextProfiles, ...nextSettings } = await window.tsSigner.createProfile(newProfileName);
+      setSettings(nextSettings);
+      setProfiles(nextProfiles);
       await reloadConfig();
       setDialogs([]);
       setDialogCursor(null);
@@ -384,9 +389,9 @@ export function App() {
 
   async function selectWorkdir() {
     try {
-      const snapshot = await window.tsSigner.selectWorkdir();
-      setSettings({ baseWorkdir: snapshot.baseWorkdir, activeProfile: snapshot.activeProfile, activeWorkdir: snapshot.activeWorkdir });
-      setProfiles(snapshot.profiles);
+      const { profiles: nextProfiles, ...nextSettings } = await window.tsSigner.selectWorkdir();
+      setSettings(nextSettings);
+      setProfiles(nextProfiles);
       await reloadConfig();
       setHistoryPage(undefined);
       setHistoryDetails({});
@@ -399,6 +404,19 @@ export function App() {
       setRuntimeSnapshot(await window.tsSigner.getRuntimeStatus());
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
+    }
+  }
+
+  async function selectAppIcon(nextIcon: AppIcon) {
+    if (!settings || savingAppIcon || nextIcon === appIcon) return;
+    setSavingAppIcon(true);
+    try {
+      await window.tsSigner.setAppIcon(nextIcon);
+      setSettings((current) => current && { ...current, appIcon: nextIcon });
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setSavingAppIcon(false);
     }
   }
 
@@ -464,7 +482,7 @@ export function App() {
     <main className="app-shell">
       <aside className="sidebar">
         <button type="button" className="workspace" onClick={() => setActivePage("settings")}>
-          <span className="ws-logo">ts</span>
+          <img className="ws-logo" src={appIconUrl} alt="" width={28} height={28} />
           <span className="ws-copy"><span className="ws-name">ts-signer</span><span className="ws-sub">{settings?.activeProfile ?? "加载中"} · {activeProfile?.hasSession ? "已登录" : "未登录"}</span></span>
           <Icon name="chevron-down" className="chev" />
         </button>
@@ -541,6 +559,24 @@ export function App() {
                       <div className="row">
                         <div><div className="row-title">当前档案</div><div className="row-sub">群组配置、会话和历史按档案隔离</div></div>
                         <span className="mono">{settings?.activeProfile ?? "default"}</span>
+                      </div>
+                      <div className="row app-icon-row">
+                        <div className="row-title" id="app-icon-label">应用图标</div>
+                        <div className="row-actions app-icon-options" role="group" aria-labelledby="app-icon-label">
+                          {appIconOptions.map(({ id, label }) => (
+                            <button
+                              key={id}
+                              type="button"
+                              className="app-icon-option"
+                              aria-pressed={appIcon === id}
+                              disabled={!settings || savingAppIcon}
+                              onClick={() => void selectAppIcon(id)}
+                            >
+                              <img src={`/${APP_ICON_FILES[id]}`} alt="" width={32} height={32} />
+                              <span>{label}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                       <div className="row">
                         <div><div className="row-title">应用连接</div><div className="row-sub">main / preload / core 状态</div></div>

@@ -1,15 +1,14 @@
 import type { AccountProfile, DailyHistoryStat, DialogPage, DialogPageFilter, RuntimeStatus, RunFilter, SignHistoryPage, SignHistoryRun, SignerConfig } from "@ts-signer/core";
+import type { AppIcon } from "./app-icon.js";
 
 export type DesktopSettings = {
   baseWorkdir: string;
   activeProfile: string;
   activeWorkdir: string;
+  appIcon: AppIcon;
 };
 
-export type WorkspaceSnapshot = {
-  baseWorkdir: string;
-  activeProfile: string;
-  activeWorkdir: string;
+export type WorkspaceSnapshot = DesktopSettings & {
   profiles: AccountProfile[];
 };
 

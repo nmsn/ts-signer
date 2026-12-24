@@ -48,6 +48,7 @@
       "**/prebuilds/darwin-arm64.node"
     ],
     "mac": {
+      "icon": "src/renderer/public/app-icon.png",
       "identity": null,
       "target": [
         "dir"

@@ -43,6 +43,7 @@ describe("WorkspaceService", () => {
       baseWorkdir,
       activeProfile: "personal",
       activeWorkdir: path.join(baseWorkdir, "accounts", "personal"),
+      appIcon: "classic",
     });
     expect(workspace.listProfiles().map((profile) => profile.name)).toEqual([
       "default",
@@ -52,6 +53,27 @@ describe("WorkspaceService", () => {
     const reopened = new WorkspaceService({ userDataPath, defaultWorkdir: "/ignored" });
     expect(reopened.getSnapshot().activeProfile).toBe("personal");
     expect(reopened.getSnapshot().baseWorkdir).toBe(baseWorkdir);
+  });
+
+  it("defaults existing settings to the classic icon and keeps the dark choice across workspaces", () => {
+    const userDataPath = tempDirectory();
+    const baseWorkdir = tempDirectory();
+    fs.writeFileSync(path.join(userDataPath, "settings.json"), JSON.stringify({ baseWorkdir }));
+    const workspace = new WorkspaceService({ userDataPath });
+
+    expect(workspace.getSettings().appIcon).toBe("classic");
+    workspace.setAppIcon("dark");
+    expect(workspace.createProfile("personal").appIcon).toBe("dark");
+    expect(workspace.selectWorkdir(tempDirectory()).appIcon).toBe("dark");
+    expect(new WorkspaceService({ userDataPath }).getSettings().appIcon).toBe("dark");
+  });
+
+  it("falls back to the classic icon for an unrecognized saved choice", () => {
+    const userDataPath = tempDirectory();
+    const baseWorkdir = tempDirectory();
+    fs.writeFileSync(path.join(userDataPath, "settings.json"), JSON.stringify({ baseWorkdir, appIcon: "unknown" }));
+
+    expect(new WorkspaceService({ userDataPath }).getSettings().appIcon).toBe("classic");
   });
 
   it("stores app credentials outside profile directories", () => {

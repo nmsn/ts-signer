@@ -54,6 +54,8 @@ describe("Electron Phase 0", () => {
     expect(browserWindowResult.coreVersion).toBe("0.1.0");
     expect(browserWindowResult.electronVersion).toMatch(/^\d+\.\d+\.\d+$/);
     expect(browserWindowResult.exposesNodeGlobals).toBe(false);
+    expect(browserWindowResult.hasAppIcon).toBe(true);
+    expect(browserWindowResult.appIconFile).toBe("/app-icon.png");
     expect(browserWindowResult.workspace?.activeProfile).toBe("default");
     expect(browserWindowResult.workspace?.profiles.map((profile) => profile.name)).toContain("default");
   }, 30_000);
@@ -457,17 +459,20 @@ describe("Electron Phase 0", () => {
     expect(appInfo.appName).toBe("ts-signer");
     expect(appInfo.coreVersion).toBe("0.1.0");
     expect(appInfo.exposesNodeGlobals).toBe(false);
+    expect(appInfo.hasAppIcon).toBe(true);
   }, 30_000);
 
   it.skipIf(process.platform !== "darwin" || !existsSync(packagedAppExecutable))(
-    "opens the packaged app and resolves core with its native sqlite module",
+    "opens the packaged app, loads native sqlite, and switches to the dark icon",
     async () => {
-      const appInfo = await launchDesktopSmoke(packagedAppExecutable);
+      const appInfo = await launchDesktopSmoke(packagedAppExecutable, undefined, true);
 
       expect(appInfo.appName).toBe("ts-signer");
       expect(appInfo.coreVersion).toBe("0.1.0");
       expect(appInfo.electronVersion).toMatch(/^45\.6\.1$/);
       expect(appInfo.exposesNodeGlobals).toBe(false);
+      expect(appInfo.hasAppIcon).toBe(true);
+      expect(appInfo.appIconFile).toBe("/app-icon-dark.png");
     },
     30_000,
   );
@@ -542,6 +547,7 @@ describe("Electron Phase 0", () => {
 async function launchDesktopSmoke(
   executable: string,
   appPath?: string,
+  selectDarkIcon = false,
 ): Promise<Awaited<ReturnType<typeof callRendererBridge>>> {
   const userDataPath = await makeTemporaryDirectory("ts-signer-electron-ui-");
   const remoteDebuggingPort = await getAvailablePort();
@@ -608,7 +614,7 @@ async function launchDevelopmentSmoke(): Promise<
     () => output.join(""),
   );
   try {
-    return await callRendererBridge(target.webSocketDebuggerUrl);
+    return await callRendererBridge(target.webSocketDebuggerUrl, selectDarkIcon);
   } catch (error) {
     throw new Error(`${String(error)}\n${output.join("")}`);
   }
@@ -681,12 +687,15 @@ async function waitForRendererTarget(
 
 async function callRendererBridge(
   webSocketUrl: string,
+  selectDarkIcon = false,
 ): Promise<{
   appName: string;
   version: string;
   electronVersion: string;
   coreVersion: string;
   exposesNodeGlobals: boolean;
+  hasAppIcon: boolean;
+  appIconFile: string | undefined;
   workspace?: {
     baseWorkdir: string;
     activeProfile: string;
@@ -777,8 +786,34 @@ async function callRendererBridge(
     );
 
     const response = await sendCommand("Runtime.evaluate", {
-      expression:
-        "window.tsSigner.getAppInfo().then(appInfo => ({ ...appInfo, exposesNodeGlobals: typeof window.require !== 'undefined' || typeof window.process !== 'undefined' || typeof window.ipcRenderer !== 'undefined' }))",
+      expression: `window.tsSigner.getAppInfo().then(async appInfo => {
+        if (${selectDarkIcon}) {
+          document.querySelector("button.workspace").click();
+          const waitFor = async (find) => {
+            for (let attempt = 0; attempt < 100; attempt++) {
+              const result = find();
+              if (result) return result;
+              await new Promise(resolve => setTimeout(resolve, 25));
+            }
+            throw new Error("The dark app icon did not load");
+          };
+          const option = await waitFor(() => [...document.querySelectorAll(".app-icon-option")]
+            .find(button => !button.disabled && button.textContent.trim() === "深色版"));
+          option.click();
+          await waitFor(() => option.getAttribute("aria-pressed") === "true" &&
+            document.querySelector('link[rel="icon"]').href === option.querySelector("img").src);
+        }
+        const icon = document.querySelector("img.ws-logo");
+        const favicon = document.querySelector('link[rel="icon"]');
+        const hasAppIcon = Boolean(icon && favicon?.href === icon.src &&
+          await icon.decode().then(() => icon.naturalWidth > 0, () => false));
+        return {
+          ...appInfo,
+          hasAppIcon,
+          appIconFile: icon ? new URL(icon.src).pathname : undefined,
+          exposesNodeGlobals: typeof window.require !== 'undefined' || typeof window.process !== 'undefined' || typeof window.ipcRenderer !== 'undefined',
+        };
+      })`,
       awaitPromise: true,
       returnByValue: true,
     });
@@ -788,6 +823,8 @@ async function callRendererBridge(
       electronVersion: string;
       coreVersion: string;
       exposesNodeGlobals: boolean;
+      hasAppIcon: boolean;
+      appIconFile: string | undefined;
     };
     const workspaceResponse = await sendCommand("Runtime.evaluate", {
       expression:

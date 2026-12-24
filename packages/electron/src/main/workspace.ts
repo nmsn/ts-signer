@@ -35,6 +35,7 @@ import {
   type DailyHistoryStat,
   type ChatRunStatus,
 } from "@ts-signer/core";
+import { DEFAULT_APP_ICON, isAppIcon, type AppIcon } from "../shared/app-icon.js";
 import type {
   DesktopSettings,
   WorkspaceSnapshot,
@@ -53,6 +54,7 @@ export class WorkspaceError extends Error {
 type WorkspaceSettings = {
   baseWorkdir?: string;
   activeProfile?: string;
+  appIcon?: AppIcon;
 };
 
 export class WorkspaceService {
@@ -102,6 +104,7 @@ export class WorkspaceService {
       baseWorkdir: this.settings.baseWorkdir,
       activeProfile,
       activeWorkdir: resolveAccountWorkdir(this.settings.baseWorkdir, activeProfile),
+      appIcon: this.settings.appIcon,
       profiles,
     };
   }
@@ -112,7 +115,15 @@ export class WorkspaceService {
       baseWorkdir: snapshot.baseWorkdir,
       activeProfile: snapshot.activeProfile,
       activeWorkdir: snapshot.activeWorkdir,
+      appIcon: snapshot.appIcon,
     };
+  }
+
+  setAppIcon(appIcon: AppIcon): void {
+    if (appIcon === this.settings.appIcon) return;
+    const settings = { ...this.settings, appIcon };
+    this.persistSettings(settings);
+    this.settings = settings;
   }
 
   listProfiles(): AccountProfile[] {
@@ -276,7 +287,7 @@ export class WorkspaceService {
 
   selectWorkdir(workdir: string): WorkspaceSnapshot {
     if (!workdir.trim()) throw new WorkspaceError("INVALID_WORKDIR", "Workdir path is required.");
-    this.settings = { baseWorkdir: path.resolve(workdir), activeProfile: "default" };
+    this.settings = { ...this.settings, baseWorkdir: path.resolve(workdir), activeProfile: "default" };
     this.persistSettings();
     return this.getSnapshot();
   }
@@ -319,15 +330,16 @@ export class WorkspaceService {
     if (!listAccountProfiles(baseWorkdir).some((profile) => profile.name === activeProfile)) {
       activeProfile = "default";
     }
-    return { baseWorkdir, activeProfile };
+    const appIcon = isAppIcon(saved.appIcon) ? saved.appIcon : DEFAULT_APP_ICON;
+    return { baseWorkdir, activeProfile, appIcon };
   }
 
-  private persistSettings(): void {
+  private persistSettings(settings = this.settings): void {
     fs.mkdirSync(path.dirname(this.settingsPath), { recursive: true, mode: 0o700 });
     const temporaryPath = `${this.settingsPath}.${process.pid}.tmp`;
     fs.writeFileSync(
       temporaryPath,
-      `${JSON.stringify(this.settings, null, 2)}\n`,
+      `${JSON.stringify(settings, null, 2)}\n`,
       { encoding: "utf8", mode: 0o600 },
     );
     fs.renameSync(temporaryPath, this.settingsPath);

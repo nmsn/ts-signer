@@ -1,5 +1,6 @@
 import type { AccountProfile, ChatRunStatus } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
+import type { AppIcon } from "../shared/app-icon.js";
 import type {
   DesktopSettings,
   WorkspaceSnapshot,
@@ -25,6 +26,7 @@ declare global {
     tsSigner: {
       getAppInfo(): Promise<AppInfo>;
       getSettings(): Promise<DesktopSettings>;
+      setAppIcon(appIcon: AppIcon): Promise<void>;
       selectWorkdir(): Promise<WorkspaceSnapshot>;
       listProfiles(): Promise<AccountProfile[]>;
       createProfile(name: string): Promise<WorkspaceSnapshot>;

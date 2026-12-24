@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { AccountProfile, ChatRunStatus } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
+import type { AppIcon } from "../shared/app-icon.js";
 import type { IpcResult } from "../shared/ipc.js";
 import type {
   DesktopSettings,
@@ -40,6 +41,7 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 const tsSignerApi = {
   getAppInfo: (): Promise<AppInfo> => invoke("app:get-info"),
   getSettings: (): Promise<DesktopSettings> => invoke("settings:get"),
+  setAppIcon: (appIcon: AppIcon): Promise<void> => invoke("settings:set-app-icon", appIcon),
   selectWorkdir: (): Promise<WorkspaceSnapshot> => invoke("settings:select-workdir"),
   listProfiles: (): Promise<AccountProfile[]> => invoke("accounts:list"),
   createProfile: (name: string): Promise<WorkspaceSnapshot> =>

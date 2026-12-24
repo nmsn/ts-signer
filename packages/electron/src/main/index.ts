@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeImage,
   net,
   protocol,
   type IpcMainInvokeEvent,
@@ -13,6 +14,7 @@ import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { WorkspaceService } from "./workspace.js";
 import { IpcError, type IpcResult } from "../shared/ipc.js";
+import { APP_ICON_FILES, isAppIcon, type AppIcon } from "../shared/app-icon.js";
 import { AuthSessionManager } from "./auth-session.js";
 import { RuntimeHost, type RuntimePort } from "./runtime-host.js";
 import { parseDateFilter } from "./history-filter.js";
@@ -80,6 +82,12 @@ function registerIpcHandlers(): void {
   }));
 
   handleIpc("settings:get", () => workspace.getSettings());
+
+  handleIpc("settings:set-app-icon", (appIcon: unknown) => {
+    if (!isAppIcon(appIcon)) throw new IpcError("INVALID_ARGUMENT", "Unknown app icon.");
+    workspace.setAppIcon(appIcon);
+    applyDockIcon(appIcon);
+  });
 
   handleIpc("settings:select-workdir", async () => {
     const options = { properties: ["openDirectory", "createDirectory"] as Array<"openDirectory" | "createDirectory"> };
@@ -320,6 +328,13 @@ function createMainWindow(): BrowserWindow {
   return window;
 }
 
+function applyDockIcon(appIcon: AppIcon): void {
+  if (!app.dock) return;
+  const directory = app.isPackaged ? "out/renderer" : "src/renderer/public";
+  const png = fs.readFileSync(resolve(app.getAppPath(), directory, APP_ICON_FILES[appIcon]));
+  app.dock.setIcon(nativeImage.createFromBuffer(png));
+}
+
 app.whenReady().then(async () => {
   await registerAppProtocol();
   workspace = new WorkspaceService({
@@ -347,6 +362,7 @@ app.whenReady().then(async () => {
       };
     } } : {}),
   });
+  applyDockIcon(workspace.getSettings().appIcon);
   authSessions = new AuthSessionManager(async (credentials, callbacks) => {
     const workdir = workspace.getSettings().activeWorkdir;
     if (process.env.TS_SIGNER_SMOKE_FAKE_AUTH === "1") {
