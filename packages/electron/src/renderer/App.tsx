@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { ScheduleTimePicker } from "./ScheduleTimePicker.js";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import { APP_ICON_FILES, DEFAULT_APP_ICON, type AppIcon } from "../shared/app-icon.js";
@@ -590,7 +591,11 @@ export function App() {
                     <div className="section-heading panel-head"><div><div className="panel-title">调度</div><div className="panel-sub">签到时间、时区与运行间隔</div></div><button type="button" className="btn btn-primary" disabled={!config || busy} onClick={() => void saveConfig()}>保存配置</button></div>
                     <div className="panel-body">
                       {config && <div className="config-fields">
-                        <label>签到时间 / Cron<input aria-label="签到时间" value={config.sign_at} onChange={(event) => setConfig({ ...config, sign_at: event.target.value })} /></label>
+                        <ScheduleTimePicker
+                          schedule={config.sign_at}
+                          disabled={busy}
+                          onChange={(schedule) => setConfig((current) => current && { ...current, sign_at: schedule })}
+                        />
                         <label>时区<input aria-label="时区" value={config.timezone ?? ""} placeholder="系统时区" onChange={(event) => setConfig({ ...config, timezone: event.target.value || undefined })} /></label>
                         <label>群间隔（秒）<input type="number" min="0" value={config.sign_interval} onChange={(event) => setConfig({ ...config, sign_interval: Number(event.target.value) })} /></label>
                         <label>随机延迟（秒）<input type="number" min="0" value={config.random_seconds} onChange={(event) => setConfig({ ...config, random_seconds: Number(event.target.value) })} /></label>

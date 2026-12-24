@@ -218,6 +218,31 @@ describe("Electron Phase 0", () => {
     expect(result.savedReplyTimeout).toBe(90);
   }, 30_000);
 
+  it("preserves a custom schedule until the user picks and saves a daily time", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-schedule-time-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-schedule-time-data-");
+    await fs.writeFile(path.join(workdir, "config.json"), JSON.stringify({
+      version: 2,
+      sign_at: "15 6 * * MON",
+      timezone: "UTC",
+      chats: [],
+    }));
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await callRendererBridge(target.webSocketDebuggerUrl);
+    const result = await callScheduleTimeFlow(target.webSocketDebuggerUrl);
+
+    expect(result.preservedSchedule).toBe("15 6 * * MON");
+    expect(result.newSchedule).toBe("59 0 * * *");
+    expect(result.displayedTime).toBe("00:59");
+  }, 30_000);
+
   it("filters configured chats and applies bulk actions in the renderer", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-chat-filter-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-chat-filter-data-");
@@ -579,7 +604,7 @@ async function launchDesktopSmoke(
     () => output.join(""),
   );
   try {
-    return await callRendererBridge(target.webSocketDebuggerUrl);
+    return await callRendererBridge(target.webSocketDebuggerUrl, selectDarkIcon);
   } catch (error) {
     throw new Error(`${String(error)}\n${output.join("")}`);
   }
@@ -614,7 +639,7 @@ async function launchDevelopmentSmoke(): Promise<
     () => output.join(""),
   );
   try {
-    return await callRendererBridge(target.webSocketDebuggerUrl, selectDarkIcon);
+    return await callRendererBridge(target.webSocketDebuggerUrl);
   } catch (error) {
     throw new Error(`${String(error)}\n${output.join("")}`);
   }
@@ -1099,6 +1124,78 @@ async function callConfigDialogFlow(webSocketUrl: string): Promise<{ firstCount:
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ firstCount: number; secondFirst: string; searchResult: string[]; staleRejected: boolean; savedChatName: string; savedReplyTimeout: number }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callScheduleTimeFlow(webSocketUrl: string): Promise<{ preservedSchedule: string; newSchedule: string; displayedTime: string }> {
+  const socket = new WebSocket(webSocketUrl);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener("open", () => resolve(), { once: true });
+      socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+    });
+    const expression = `(async () => {
+      async function waitFor(find) {
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const result = await find();
+          if (result) return result;
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        throw new Error("Schedule controls did not reach the expected state");
+      }
+      const button = (selector, label) => waitFor(() => [...document.querySelectorAll(selector)]
+        .find(element => element.textContent.trim() === label && !element.disabled));
+      (await button('.nav-item', '设置')).click();
+      (await button('.settings-nav button', '调度')).click();
+      const convert = await button('.page[data-page="settings"] button', '改为每天定时');
+      const timezone = document.querySelector('input[aria-label="时区"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(timezone, 'Asia/Shanghai');
+      timezone.dispatchEvent(new Event('input', { bubbles: true }));
+      const save = () => button('.page[data-page="settings"] button', '保存配置');
+      (await save()).click();
+      const preserved = await waitFor(async () => {
+        const { config } = await window.tsSigner.getConfig();
+        return config.timezone === 'Asia/Shanghai' && config;
+      });
+      await save();
+      convert.click();
+      const hour = await waitFor(() => document.querySelector('select[aria-label="签到小时"]'));
+      const minute = await waitFor(() => document.querySelector('select[aria-label="签到分钟"]'));
+      for (const [select, value] of [[hour, '00'], [minute, '59']]) {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      (await save()).click();
+      const saved = await waitFor(async () => {
+        const { config } = await window.tsSigner.getConfig();
+        return config.sign_at !== preserved.sign_at && config;
+      });
+      (await button('.settings-nav button', '通用')).click();
+      (await button('.settings-nav button', '调度')).click();
+      const savedHour = await waitFor(() => document.querySelector('select[aria-label="签到小时"]'));
+      const savedMinute = await waitFor(() => document.querySelector('select[aria-label="签到分钟"]'));
+      return { preservedSchedule: preserved.sign_at, newSchedule: saved.sign_at, displayedTime: savedHour.value + ':' + savedMinute.value };
+    })()`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Schedule picker flow timed out")), 12_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as {
+          id?: number;
+          error?: { message: string };
+          result?: { result?: { value?: { preservedSchedule: string; newSchedule: string; displayedTime: string }; description?: string }; exceptionDetails?: unknown };
+        };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        const result = response.result?.result;
+        if (!response.result?.exceptionDetails && result?.value) resolve(result.value);
+        else reject(new Error(response.error?.message ?? result?.description ?? "Schedule picker flow returned no result"));
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    });
   } finally {
     socket.close();
   }

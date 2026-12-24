@@ -1374,11 +1374,26 @@ svg {
   gap: 10px;
 }
 
-.config-fields label {
+.config-fields label,
+.schedule-time-field {
   display: grid;
   gap: 5px;
   color: var(--text-3);
   font-size: 11px;
+}
+
+.schedule-time-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.schedule-time-controls select {
+  font-variant-numeric: tabular-nums;
 }
 
 .config-fields input,
@@ -1399,6 +1414,7 @@ svg {
 }
 
 .config-fields input:focus,
+.config-fields select:focus,
 .profile-create input:focus,
 .auth-panel input:focus,
 .action-card input:focus {
