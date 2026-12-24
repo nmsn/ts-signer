@@ -1,0 +1,57 @@
+packages/electron/src/main/auth-session.ts
+  s_9bbb24ba12df79::t_49734e4a65c137 22,49,54,102-106
+  s_9bbb24ba12df79::t_b6be055de71ef2 107-108
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_c0645791702534 9,33-35
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_90284908d25e91 1639-1662
+docs/superpowers/specs/2026-12-17-electron-core-extraction-design.md
+  s_9bbb24ba12df79::t_6ed0edcd02930d 76-78
+README.md
+  s_9bbb24ba12df79::t_6ed0edcd02930d 36,41
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_879984d533b432 578
+  s_9bbb24ba12df79::t_2010c2afcb213b 222
+  s_9bbb24ba12df79::t_ef07e771479773 581
+  s_9bbb24ba12df79::t_9735e400697d38 490
+  s_9bbb24ba12df79::t_6a6633247f89aa 6,20-22,69-70,74,76,93,219-221,223-225,227,575-577,579-580,582-585,587,637-640
+  s_9bbb24ba12df79::t_9862c25fb45c75 641-642
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_42c1c7dc3d1fc0 924-960
+  s_9bbb24ba12df79::t_ab5d7bd9ff0d35 161-180
+  s_9bbb24ba12df79::t_d91cebc0c1fa59 961-965
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_c0645791702534 11,50-52
+packages/electron/src/shared/workspace.ts
+  s_9bbb24ba12df79::t_c0645791702534 17
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_22a7b98cb0517a 57-70
+  s_9bbb24ba12df79::t_64e445695e40e8 127,199
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_eb9709b3c30cb4 75
+  s_9bbb24ba12df79::t_82b1f2cb8b0218 18-22,61-63,68-69,71,79-95,158,286-287,342-343
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_d27b5f14eda53d 22-33,215
+  s_9bbb24ba12df79::t_c9edc7316563f1 10,101-105,183-184,205-214,361,371
+  s_9bbb24ba12df79::t_97172d178bee7b 328,334
+  s_9bbb24ba12df79::t_4df6dd60463c17 181-182,186
+  s_9bbb24ba12df79::t_04b78c679ea530 172,176-177,187
+  s_9bbb24ba12df79::t_d5bb8946ae8a96 106-107
+  s_9bbb24ba12df79::t_fd13af86cf4d12 216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "932c4f73a263cd5cee365b2335cd509052e2eb75",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
