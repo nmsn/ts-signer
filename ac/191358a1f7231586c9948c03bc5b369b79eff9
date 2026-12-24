@@ -1,0 +1,64 @@
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_575bba1f2bd169 1303-1313,1322-1324
+  s_9bbb24ba12df79::t_4637245f82322c 946-1049
+  s_9bbb24ba12df79::t_d423e01c2a73c4 118-121,123-128,132-151
+  s_9bbb24ba12df79::t_896a06c7e86670 122,129-131
+  s_9bbb24ba12df79::t_aa2f6c7ad45dde 1302
+packages/electron/design/shadcn-ui.md
+  s_9bbb24ba12df79::t_f07e7a328b750c 1-4,6,9-21
+  s_9bbb24ba12df79::t_0fd2a80f5321fb 5
+  s_9bbb24ba12df79::t_349ae4f5a2b528 7-8
+packages/electron/src/renderer/lib/utils.ts
+  s_9bbb24ba12df79::t_c9d290208c24fe 1-6
+packages/electron/src/renderer/main.tsx
+  s_9bbb24ba12df79::t_c9d290208c24fe 4
+packages/electron/src/renderer/ScheduleTimePicker.tsx
+  s_9bbb24ba12df79::t_575bba1f2bd169 1-2,45-46,48,50-51,53-54,56,58-59,73-93
+  s_9bbb24ba12df79::t_c23a7db83bec13 94-95
+packages/electron/README.md
+  s_9bbb24ba12df79::t_f07e7a328b750c 15-16
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_7839dac509e6fe 4-6
+  s_9bbb24ba12df79::t_f6dfd020417bae 511
+  s_9bbb24ba12df79::t_7766c37bd5409a 527,650
+  s_9bbb24ba12df79::t_40c52011421a3b 603-605
+packages/electron/src/renderer/index.html
+  s_9bbb24ba12df79::t_c9d290208c24fe 2
+packages/electron/src/renderer/components/ui/select.tsx
+  s_9bbb24ba12df79::t_c9d290208c24fe 1-187
+packages/electron/src/renderer/components/ui/input.tsx
+  s_9bbb24ba12df79::t_bcf9fbb9c787df 1-18
+packages/electron/electron.vite.config.ts
+  s_9bbb24ba12df79::t_c9d290208c24fe 2,26-29
+packages/electron/src/renderer/ui.css
+  s_9bbb24ba12df79::t_67199f241eca36 8
+  s_9bbb24ba12df79::t_c9d290208c24fe 1-7,9-32
+packages/electron/package.json
+  s_9bbb24ba12df79::t_0feb07730a2db5 22-24,26-28,31,39
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_c9d290208c24fe 51-64
+packages/electron/components.json
+  s_9bbb24ba12df79::t_c9d290208c24fe 1-21
+packages/electron/tsconfig.json
+  s_9bbb24ba12df79::t_c9d290208c24fe 7-9
+packages/electron/src/renderer/components/ui/switch.tsx
+  s_9bbb24ba12df79::t_bcf9fbb9c787df 1-26
+pnpm-lock.yaml
+  s_9bbb24ba12df79::t_a30bc24c0ddfdd 72-80,87-92,94-96,118-120,427-441,551-562,564-575,577-588,590-601,603-614,616-627,629-640,642-653,655-666,668-675,677-688,690-697,699-710,712-719,721-732,734-745,747-754,756-767,769-780,782-793,795-802,804-815,817-1390,1563-1633,1635-1636,1638-1643,1645-1647,1649-1666,1669-1671,1675-1677,1679-1682,1968-1971,2055-2057,2140-2143,2286-2289,2539-2547,2753-2765,2771-2800,2967-2976,3026-3028,3069-3088,3495-3675,3677-3678,3680,3682-3691,3693-3696,3698,3700,3703-3707,3710,3712,3714,3716,3718-3722,3724-3726,3728-3730,3732-3738,3740-3765,3767-3778,3780-3787,3789-3796,3798-3842,3844-3855,3857-3861,3863-3874,3876-3880,3882-3902,3904-3908,3910-3921,3923,3925-3936,3938,3940-3942,3944,3946-3953,3955-3985,3987,3989-3992,3994,3996-4142,4144,4146-4153,4155-4162,4164-4171,4173,4175-4262,4264,4266-4288,4290,4292-4296,4298-4350,4352,4354-4364,4366,4368-4375,4377,4379-4412,4414,4416-4419,4421,4423-4428,4430-4431,4433,4435-4438,4440,4442-4445,4447-4451,4453,4455-4457,4459,4461-4463,4465,4467-4470,4472,4474-4486,4673-4740,5084-5085,5152-5153,5289-5293,5457-5458,5689-5694,5879-5941,5947-5973,6188-6193,6243-6244,6277-6291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ac191358a1f7231586c9948c03bc5b369b79eff9",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "cursor/deepseek-v41-flash-1017"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
