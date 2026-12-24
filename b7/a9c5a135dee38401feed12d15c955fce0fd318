@@ -1,0 +1,52 @@
+packages/electron/src/renderer/index.html
+  s_9bbb24ba12df79::t_049f2c66c27dfb 10
+packages/electron/src/phase0-smoke.test.ts
+  s_9bbb24ba12df79::t_6da529dfb12073 58,466,468,474-475,550,617,690,697-698,789-804,812,826
+  s_9bbb24ba12df79::t_0d288618450a31 57,462,805-811,813-815
+  s_9bbb24ba12df79::t_81e89f785f6265 816
+  s_9bbb24ba12df79::t_7ad64996a96e15 827
+packages/electron/src/renderer/App.tsx
+  s_9bbb24ba12df79::t_24b6675ba185bd 5,10-14,20-22,59-62,155-157,182-184,392-394,410-422,485,563-579
+  s_9bbb24ba12df79::t_64dcab16fe3847 580
+packages/electron/package.json
+  s_9bbb24ba12df79::t_049f2c66c27dfb 51
+packages/electron/README.md
+  s_9bbb24ba12df79::t_24b6675ba185bd 14
+  s_9bbb24ba12df79::t_049f2c66c27dfb 13
+packages/electron/src/main/workspace.test.ts
+  s_9bbb24ba12df79::t_429cee6c201f17 46,58-77
+  s_9bbb24ba12df79::t_a263c27d2b892d 78
+packages/electron/src/main/workspace.ts
+  s_9bbb24ba12df79::t_4864aef691e629 38,57,107,118,122-128,290,333-334,337,342
+packages/electron/src/renderer/styles.css
+  s_9bbb24ba12df79::t_24b6675ba185bd 1329-1359
+  s_9bbb24ba12df79::t_049f2c66c27dfb 107,122
+packages/electron/design/app-icon.prompt.txt
+  s_9bbb24ba12df79::t_f8a96a61e511fe 1-9
+packages/electron/src/main/index.ts
+  s_9bbb24ba12df79::t_4864aef691e629 6,17,86-91,331-337,365
+packages/electron/src/shared/app-icon.ts
+  s_9bbb24ba12df79::t_4864aef691e629 1-12
+packages/electron/src/shared/workspace.ts
+  s_9bbb24ba12df79::t_4864aef691e629 2,8,11
+packages/electron/src/preload/index.ts
+  s_9bbb24ba12df79::t_4864aef691e629 4,44
+packages/electron/src/renderer/types.d.ts
+  s_9bbb24ba12df79::t_4864aef691e629 3,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b7a9c5a135dee38401feed12d15c955fce0fd318",
+  "prompts": {},
+  "sessions": {
+    "s_9bbb24ba12df79": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28212-712b-7a82-80fd-0f51196a539e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "nmsn <136696700@qq.com>"
+    }
+  }
+}
