@@ -90,6 +90,13 @@ export {
   type TelegramBridge,
 } from "./signer.js";
 export {
+  loadAppCredentials,
+  saveAppCredentials,
+  maskAppCredentials,
+  type AppCredentials,
+  type MaskedAppCredentials,
+} from "./app-credentials.js";
+export {
   loadCredentials,
   saveCredentials,
   resolveCredentials,

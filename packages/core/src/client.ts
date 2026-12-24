@@ -7,7 +7,7 @@ import {
   type Message,
   type Peer,
 } from "@mtcute/node";
-import { resolveCredentialsSync } from "./credentials.js";
+import { resolveCredentialsSync, type TelegramCredentials } from "./credentials.js";
 import { ensureWorkdir, workdirPaths } from "./paths.js";
 import type {
   IncomingMessage,
@@ -87,13 +87,16 @@ export async function withFloodRetry<T>(
   }
 }
 
-export function createTelegramClient(workdir: string): TelegramClient {
-  const credentials = resolveCredentialsSync(workdir);
+export function createTelegramClient(
+  workdir: string,
+  credentials?: TelegramCredentials,
+): TelegramClient {
+  const resolved = credentials ?? resolveCredentialsSync(workdir);
   ensureWorkdir(workdir);
   const { sessionDir } = workdirPaths(workdir);
 
   return new TelegramClient({
-    ...credentials,
+    ...resolved,
     storage: path.join(sessionDir, "telegram.session"),
   });
 }

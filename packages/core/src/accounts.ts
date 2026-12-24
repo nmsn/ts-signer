@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createTelegramClient } from "./client.js";
+import type { TelegramCredentials } from "./credentials.js";
 import {
   ensureWorkdir,
   normalizeAccountName,
@@ -62,14 +63,17 @@ export function createAccountProfile(
   return describeProfile(normalized, workdir, false);
 }
 
-export async function logoutAccountProfile(workdir: string): Promise<boolean> {
+export async function logoutAccountProfile(
+  workdir: string,
+  credentials?: TelegramCredentials,
+): Promise<boolean> {
   const paths = workdirPaths(workdir);
   const sessionFile = path.join(paths.sessionDir, "telegram.session");
   if (!fs.existsSync(sessionFile)) {
     return false;
   }
 
-  const client = createTelegramClient(workdir);
+  const client = createTelegramClient(workdir, credentials);
   try {
     await client.logOut();
     return true;

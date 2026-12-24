@@ -1,4 +1,5 @@
 import type { AuthCallbacks } from "./auth.js";
+import type { TelegramCredentials } from "./credentials.js";
 import { startTelegramClient } from "./auth.js";
 import {
   isAuthenticationError,
@@ -92,6 +93,7 @@ export type RuntimeConnection = {
 export type SignerRuntimeOptions = {
   workdir: string;
   config: SignerConfig;
+  credentials?: TelegramCredentials;
   authCallbacks?: AuthCallbacks;
   connect?: (
     workdir: string,
@@ -151,7 +153,7 @@ export class SignerRuntime {
     this.openStore =
       options.openStore ?? ((workdir) => new SqliteSignRecordStore(workdir));
     this.connect =
-      options.connect ?? ((workdir, callbacks) => connectTelegram(workdir, callbacks));
+      options.connect ?? ((workdir, callbacks) => connectTelegram(workdir, callbacks, options.credentials));
   }
 
   getStatus(): RuntimeStatus {
@@ -693,8 +695,9 @@ export class SignerRuntime {
 async function connectTelegram(
   workdir: string,
   authCallbacks?: AuthCallbacks,
+  credentials?: TelegramCredentials,
 ): Promise<RuntimeConnection> {
-  const client = createTelegramClient(workdir);
+  const client = createTelegramClient(workdir, credentials);
   try {
     let user;
     if (authCallbacks) {
