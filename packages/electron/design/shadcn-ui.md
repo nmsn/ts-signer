@@ -2,7 +2,7 @@
 
 Electron renderer 使用 shadcn/ui 的 Radix 组件，组件源码放在 `src/renderer/components/ui/`。Tailwind CSS v4 接在 electron-vite 的 renderer 构建里。`ui.css` 把组件颜色映射到现有 Linear 风格的深色变量，并省略 Tailwind Preflight。Tailwind 的扫描范围从组件目录和已迁移的签到时间选择器开始，迁移其他页面时再按需扩大。
 
-已接入的组件是 `Select`、`Switch` 和 `Input`。签到小时和分钟、顶部档案切换使用同一套弹出列表、键盘操作和选中标记；群组启用开关使用 Radix `Switch`；调度页的群间隔、随机延迟和回复等待使用 shadcn `Input`。保存仍走已有调度配置接口。
+已接入的组件是 `Select`、`Switch`、`Input` 和 `InputGroup`。签到小时和分钟、顶部档案切换使用同一套弹出列表、键盘操作和选中标记；群组启用开关使用 Radix `Switch`；调度页的群间隔、随机延迟和回复等待使用 shadcn `InputGroup` 组合的 `NumberStepper`，带减号/加号按钮并隐藏浏览器原生上下箭头。保存仍走已有调度配置接口。
 
 在仓库根目录可用 `pnpm dlx shadcn@latest add switch --cwd packages/electron --dry-run` 预览新增组件。接入时复用 `@/lib/utils.js` 的 `cn`，本地 TypeScript 导入继续按 NodeNext 约定使用 `.js` 后缀。
 

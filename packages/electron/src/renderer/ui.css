@@ -5,6 +5,7 @@
 
 @source "./components/ui";
 @source "./ScheduleTimePicker.tsx";
+@source "./NumberStepper.tsx";
 @source "./App.tsx";
 
 @custom-variant dark (&:where(.dark, .dark *));

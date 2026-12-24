@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ScheduleTimePicker } from "./ScheduleTimePicker.js";
-import { Input } from "@/components/ui/input.js";
+import { NumberStepper } from "./NumberStepper.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.js";
 import { Switch } from "@/components/ui/switch.js";
 import type { AccountProfile } from "@ts-signer/core";
@@ -600,9 +600,9 @@ export function App() {
                           onChange={(schedule) => setConfig((current) => current && { ...current, sign_at: schedule })}
                         />
                         <label>时区<input aria-label="时区" value={config.timezone ?? ""} placeholder="系统时区" onChange={(event) => setConfig({ ...config, timezone: event.target.value || undefined })} /></label>
-                        <label>群间隔（秒）<Input aria-label="群间隔" type="number" min="0" value={config.sign_interval} onChange={(event) => setConfig({ ...config, sign_interval: Number(event.target.value) })} /></label>
-                        <label>随机延迟（秒）<Input aria-label="随机延迟" type="number" min="0" value={config.random_seconds} onChange={(event) => setConfig({ ...config, random_seconds: Number(event.target.value) })} /></label>
-                        <label>回复等待（秒）<Input aria-label="回复等待时间" type="number" min="5" max="300" value={config.reply_timeout_seconds} onChange={(event) => setConfig({ ...config, reply_timeout_seconds: Number(event.target.value) })} /></label>
+                        <label>群间隔（秒）<NumberStepper label="群间隔" value={config.sign_interval} min={0} onChange={(sign_interval) => setConfig({ ...config, sign_interval })} /></label>
+                        <label>随机延迟（秒）<NumberStepper label="随机延迟" value={config.random_seconds} min={0} onChange={(random_seconds) => setConfig({ ...config, random_seconds })} /></label>
+                        <label>回复等待（秒）<NumberStepper label="回复等待" value={config.reply_timeout_seconds} min={5} max={300} onChange={(reply_timeout_seconds) => setConfig({ ...config, reply_timeout_seconds })} /></label>
                       </div>}
                     </div>
                   </div>

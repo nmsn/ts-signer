@@ -145,8 +145,11 @@ describe("Electron Phase 0", () => {
     expect(result.switchSlot).toBe("switch");
     expect(result.switchBefore).toBe("true");
     expect(result.switchAfter).toBe("false");
-    expect(result.inputSlots).toEqual(["input", "input", "input"]);
-    expect(result.saved).toMatchObject({ sign_interval: 7, random_seconds: 3, reply_timeout_seconds: 120, enabled: false });
+    expect(result.inputSlots).toEqual(["input-group-control", "input-group-control", "input-group-control"]);
+    expect(result.stepperSlots).toEqual(["input-group", "input-group", "input-group"]);
+    expect(result.stepperButtons).toEqual(["减 群间隔", "加 群间隔", "减 随机延迟", "加 随机延迟", "减 回复等待", "加 回复等待"]);
+    expect(result.saved.displayed).toEqual(["8", "4", "121"]);
+    expect(result.saved).toMatchObject({ sign_interval: 8, random_seconds: 4, reply_timeout_seconds: 121, enabled: false });
   }, 30_000);
 
   it("logs out the active profile after stopping runtime and cancelling login", async () => {
@@ -951,7 +954,9 @@ async function callControlMigrationFlow(webSocketUrl: string): Promise<{
   switchBefore: string;
   switchAfter: string;
   inputSlots: string[];
-  saved: { sign_interval: number; random_seconds: number; reply_timeout_seconds: number; enabled: boolean };
+  stepperSlots: string[];
+  stepperButtons: string[];
+  saved: { displayed: string[]; sign_interval: number; random_seconds: number; reply_timeout_seconds: number; enabled: boolean };
 }> {
   const socket = new WebSocket(webSocketUrl);
   await new Promise<void>((resolve, reject) => {
@@ -960,13 +965,13 @@ async function callControlMigrationFlow(webSocketUrl: string): Promise<{
   });
   try {
     const expression = `(async () => {
-      async function waitFor(find) {
+      async function waitFor(find, description = "the expected state") {
         for (let attempt = 0; attempt < 160; attempt++) {
           const result = await find();
           if (result) return result;
           await new Promise(resolve => setTimeout(resolve, 25));
         }
-        throw new Error("Controls did not reach the expected state");
+        throw new Error("Controls did not reach " + description);
       }
       const press = (element, key) => {
         element.focus();
@@ -995,26 +1000,39 @@ async function callControlMigrationFlow(webSocketUrl: string): Promise<{
       (await waitFor(() => [...document.querySelectorAll('.nav-item')].find(button => button.textContent.includes('设置')))).click();
       (await waitFor(() => [...document.querySelectorAll('.settings-nav button')].find(button => button.textContent === '调度'))).click();
       const numberInputs = await waitFor(() => {
-        const inputs = [...document.querySelectorAll('.config-fields input[data-slot="input"]')];
+        const inputs = [...document.querySelectorAll('.config-fields input[type="number"]')];
         return inputs.length === 3 ? inputs : undefined;
-      });
+      }, 'three number inputs');
       const inputSlots = numberInputs.map(input => input.getAttribute('data-slot') ?? '');
+      const steppers = numberInputs.map(input => input.closest('[data-slot="input-group"]'));
+      const stepperSlots = steppers.map(stepper => stepper?.getAttribute('data-slot') ?? '');
+      const stepperButtons = steppers.flatMap(stepper => [...(stepper?.querySelectorAll('button') ?? [])]
+        .map(button => button.getAttribute('aria-label') ?? ''));
       const setValue = (input, value) => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
       setValue(numberInputs[0], '7');
+      await new Promise(resolve => setTimeout(resolve, 30));
       setValue(numberInputs[1], '3');
+      await new Promise(resolve => setTimeout(resolve, 30));
       setValue(numberInputs[2], '120');
+      await new Promise(resolve => setTimeout(resolve, 30));
+      const increment = label => [...document.querySelectorAll('button')]
+        .find(button => button.getAttribute('aria-label') === label)?.click();
+      increment('加 群间隔');
+      await new Promise(resolve => setTimeout(resolve, 30));
+      increment('加 随机延迟');
+      await new Promise(resolve => setTimeout(resolve, 30));
+      increment('加 回复等待');
+      await new Promise(resolve => setTimeout(resolve, 30));
+      const displayed = numberInputs.map(input => input.value);
       (await waitFor(() => [...document.querySelectorAll('.page[data-page="settings"] button')].find(button => button.textContent === '保存配置'))).click();
-      const saved = await waitFor(async () => {
-        const { config } = await window.tsSigner.getConfig();
-        return config.sign_interval === 7 && config.random_seconds === 3 && config.reply_timeout_seconds === 120
-          ? { sign_interval: config.sign_interval, random_seconds: config.random_seconds, reply_timeout_seconds: config.reply_timeout_seconds, enabled: config.chats[0].enabled !== false }
-          : undefined;
-      });
-      return { profileRole, profileSlot, activeProfile, switchSlot, switchBefore, switchAfter, inputSlots, saved };
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const savedConfig = (await window.tsSigner.getConfig()).config;
+      const saved = { displayed, sign_interval: savedConfig.sign_interval, random_seconds: savedConfig.random_seconds, reply_timeout_seconds: savedConfig.reply_timeout_seconds, enabled: savedConfig.chats[0].enabled !== false };
+      return { profileRole, profileSlot, activeProfile, switchSlot, switchBefore, switchAfter, inputSlots, stepperSlots, stepperButtons, saved };
     })()`;
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Control migration flow timed out")), 15_000);
@@ -1040,7 +1058,9 @@ async function callControlMigrationFlow(webSocketUrl: string): Promise<{
       switchBefore: string;
       switchAfter: string;
       inputSlots: string[];
-      saved: { sign_interval: number; random_seconds: number; reply_timeout_seconds: number; enabled: boolean };
+      stepperSlots: string[];
+      stepperButtons: string[];
+      saved: { displayed: string[]; sign_interval: number; random_seconds: number; reply_timeout_seconds: number; enabled: boolean };
     }>;
   } finally {
     socket.close();
