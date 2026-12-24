@@ -33,13 +33,12 @@ Typical layout:
 ├── config.json          # schedule + chats + actions
 ├── history.sqlite       # sign runs, channel outcomes, observed replies
 ├── state.json           # imported once if migrating from an older version
-├── session/             # MTCute session storage (sensitive)
-└── credentials.json     # optional apiId/apiHash (sensitive)
+└── session/             # MTCute session storage (sensitive)
 ```
 
 Get Telegram API credentials from [my.telegram.org](https://my.telegram.org/) (or use env vars — see design doc §5.1).
 
-For local development, copy `.env.example` to `.env` and set `TG_API_ID` and `TG_API_HASH`. The CLI loads `.env` from the current working directory; `.env` is gitignored. Existing shell environment variables take precedence.
+For local development, copy `.env.example` to `.env` and set `TG_API_ID` and `TG_API_HASH`. The CLI and the Electron development app load `.env` from the repository root; `.env` is gitignored and existing shell variables take precedence. In the desktop app these credentials are app-level: one pair is shared by every profile, shown masked in Settings → Account, and saved to the Electron userData directory (`credentials.json`, mode `0600`) when entered in the UI. They are never copied into profile directories.
 
 ## Setup
 

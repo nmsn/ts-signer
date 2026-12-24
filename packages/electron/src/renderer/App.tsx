@@ -3,7 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { AccountProfile } from "@ts-signer/core";
 import type { AppInfo } from "../shared/app.js";
 import type { DesktopSettings } from "../shared/workspace.js";
-import type { AuthEvent, AuthPromptEvent, DailyStatsResult, DialogPageResult, HistoryPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
+import type { AppCredentialsStatus, AuthEvent, AuthPromptEvent, DailyStatsResult, DialogPageResult, HistoryPageResult, RuntimeSnapshot, SequencedRuntimeEvent } from "../shared/workspace.js";
 import type { ChatRunStatus, SignerConfig, DialogSummary } from "@ts-signer/core";
 
 export function App() {
@@ -17,6 +17,9 @@ export function App() {
   const [newProfileName, setNewProfileName] = useState("");
   const [apiId, setApiId] = useState("");
   const [apiHash, setApiHash] = useState("");
+  const [appCredentials, setAppCredentials] = useState<AppCredentialsStatus>();
+  const [editingCredentials, setEditingCredentials] = useState(false);
+  const [codeDelivery, setCodeDelivery] = useState<AuthEvent & { type: "auth-code-sent" }>();
   const [authId, setAuthId] = useState<string>();
   const [authPrompt, setAuthPrompt] = useState<AuthPromptEvent>();
   const [authStatus, setAuthStatus] = useState<string>();
@@ -63,10 +66,14 @@ export function App() {
         setAuthStatus(undefined);
       } else if (event.type === "auth-invalid") {
         setAuthStatus(`输入无效，请重新输入${event.kind === "password" ? "两步验证密码" : "验证码"}。`);
+      } else if (event.type === "auth-code-sent") {
+        setCodeDelivery(event);
       } else if (event.type === "auth-finished") {
         setAuthPrompt(undefined);
         setAuthId(undefined);
+        setCodeDelivery(undefined);
         setAuthStatus(`登录成功：${event.user.firstName ?? event.user.id}`);
+        void window.tsSigner.listProfiles().then(setProfiles).catch(() => {});
       } else if (event.type === "auth-failed") {
         setAuthPrompt(undefined);
         setAuthId(undefined);
@@ -83,6 +90,7 @@ export function App() {
       .catch((loadError: unknown) => {
         setError(loadError instanceof Error ? loadError.message : String(loadError));
       });
+    window.tsSigner.getAppCredentials().then(setAppCredentials).catch(() => setAppCredentials(null));
     Promise.all([window.tsSigner.getSettings(), window.tsSigner.listProfiles()])
       .then(([nextSettings, nextProfiles]) => {
         setSettings(nextSettings);
@@ -208,8 +216,15 @@ export function App() {
 
   async function startAuth() {
     try {
-      const started = await window.tsSigner.startAuth({ apiId: Number(apiId), apiHash });
+      const entered = apiId.trim() || apiHash.trim() ? { apiId: Number(apiId), apiHash: apiHash.trim() } : undefined;
+      const started = await window.tsSigner.startAuth(entered);
+      if (entered) {
+        setAppCredentials(await window.tsSigner.getAppCredentials());
+        setEditingCredentials(false);
+        setApiHash("");
+      }
       setAuthId(started.authId);
+      setCodeDelivery(undefined);
       setAuthStatus("正在连接 Telegram…");
     } catch (loadError) {
       setAuthStatus(loadError instanceof Error ? loadError.message : String(loadError));
@@ -472,7 +487,7 @@ export function App() {
           <div className="crumbs"><span>ts-signer</span><span className="sep">/</span><span className="crumb-current">{pageTitle}</span></div>
           <div className="top-actions">
             <label className="profile-picker"><span>档案</span><select aria-label="当前档案" value={settings?.activeProfile ?? ""} disabled={!settings} onChange={(event) => void changeProfile(event.target.value)}>{profiles.map((profile) => <option key={profile.name} value={profile.name}>{profile.name}</option>)}</select></label>
-            <span className={`status-pill ${activeProfile?.hasSession ? "is-online" : "is-muted"}`} data-testid="profile-status">{activeProfile?.hasSession ? "已登录" : activeProfile?.hasCredentials ? "有凭据 · 未登录" : "未配置"}</span>
+            <span className={`status-pill ${activeProfile?.hasSession ? "is-online" : "is-muted"}`} data-testid="profile-status">{activeProfile?.hasSession ? "已登录" : appCredentials ? "有凭据 · 未登录" : "未配置"}</span>
             <button type="button" className="logout-button" onClick={() => void logoutProfile()}>登出</button>
           </div>
         </header>
@@ -557,9 +572,19 @@ export function App() {
                     <div className="panel auth-panel">
                       <div className="panel-head"><div><div className="panel-title">Telegram 登录</div><div className="panel-sub">登录成功后即可读取对话和运行签到</div></div></div>
                       <div className="panel-body">
-                        <form onSubmit={(event) => { event.preventDefault(); void startAuth(); }}><input aria-label="API ID" inputMode="numeric" value={apiId} onChange={(event) => setApiId(event.target.value)} placeholder="API ID" /><input aria-label="API Hash" type="password" value={apiHash} onChange={(event) => setApiHash(event.target.value)} placeholder="API Hash" /><button type="submit" className="btn btn-primary" disabled={!apiId || !apiHash || Boolean(authId)}>开始登录</button></form>
-                        {authPrompt && <form onSubmit={(event) => void submitAuth(event)}><label>{authPrompt.kind === "phone" ? "手机号" : authPrompt.kind === "code" ? "验证码" : "两步验证密码"}<input name="auth-response" autoComplete={authPrompt.kind === "password" ? "current-password" : "one-time-code"} type={authPrompt.kind === "password" ? "password" : "text"} required autoFocus /></label><button type="submit" className="btn btn-primary">提交</button><button type="button" className="btn" onClick={() => authId && void window.tsSigner.cancelAuth(authId)}>取消登录</button></form>}
+                        {appCredentials && !editingCredentials ? (
+                          <div className="credentials-row">
+                            <div><div className="row-title">应用级 API 凭据</div><div className="row-sub">{appCredentials.source === "env" ? "来自 .env / 环境变量" : "已保存在本机应用数据目录"} · 所有档案共用</div></div>
+                            <div className="row-actions"><span className="mono" data-testid="app-credentials">ID {appCredentials.apiId} · Hash {appCredentials.apiHash}</span>{appCredentials.source === "env" ? <span className="muted">由开发环境 .env 提供</span> : <button type="button" className="btn btn-sm" onClick={() => { setEditingCredentials(true); setApiId(appCredentials.apiId); setApiHash(""); }}>更换</button>}</div>
+                          </div>
+                        ) : (
+                          <form className="credentials-form" onSubmit={(event) => { event.preventDefault(); void startAuth(); }}><input aria-label="API ID" inputMode="numeric" value={apiId} onChange={(event) => setApiId(event.target.value)} placeholder="API ID" /><input aria-label="API Hash" type="password" value={apiHash} onChange={(event) => setApiHash(event.target.value)} placeholder="32 位 API Hash" /><button type="submit" className="btn btn-primary" disabled={!apiId.trim() || apiHash.trim().length !== 32 || Boolean(authId)}>{appCredentials ? "保存并登录" : "开始登录"}</button>{appCredentials && <button type="button" className="btn" onClick={() => { setEditingCredentials(false); setApiId(""); setApiHash(""); }}>取消</button>}</form>
+                        )}
+                        {appCredentials && !authId && !authPrompt && <div className="auth-actions"><button type="button" className="btn btn-primary" onClick={() => void startAuth()}>使用此凭据登录</button><span className="muted">下一步输入手机号与验证码</span></div>}
+                        {authPrompt && <form onSubmit={(event) => void submitAuth(event)}><label>{authPrompt.kind === "phone" ? "手机号（含国家码，如 +8613800000000）" : authPrompt.kind === "code" ? "验证码" : "两步验证密码"}<input name="auth-response" autoComplete={authPrompt.kind === "password" ? "current-password" : "one-time-code"} type={authPrompt.kind === "password" ? "password" : "text"} required autoFocus /></label><button type="submit" className="btn btn-primary">提交</button><button type="button" className="btn" onClick={() => authId && void window.tsSigner.cancelAuth(authId)}>取消登录</button></form>}
+                        {codeDelivery && authPrompt?.kind === "code" && <p className="status-message" data-testid="code-delivery">验证码已发送：{describeCodeDelivery(codeDelivery.delivery)}</p>}
                         {authStatus && <p role="status" className="status-message">{authStatus}</p>}
+                        {authId && !authPrompt && <button type="button" className="btn btn-sm" onClick={() => void window.tsSigner.cancelAuth(authId)}>取消登录</button>}
                       </div>
                     </div>
                   </div>
@@ -607,6 +632,12 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
 
 function NavItem({ page, current, label, icon, count, onSelect }: { page: "dashboard" | "groups" | "history" | "charts" | "settings"; current: string; label: string; icon: IconName; count?: number; onSelect: (page: "dashboard" | "groups" | "history" | "charts" | "settings") => void }) {
   return <button type="button" className={`nav-item ${current === page ? "active" : ""}`} data-page-nav={page} onClick={() => onSelect(page)}><Icon name={icon} /><span>{label}</span>{count !== undefined && <span className="count">{count}</span>}</button>;
+}
+
+function describeCodeDelivery(delivery: { type: string; timeout: number; length: number; beginning?: string }): string {
+  const channel = delivery.type === "app" ? "Telegram 应用内" : delivery.type === "sms" ? "短信" : delivery.type === "call" ? "语音电话" : delivery.type;
+  const window = delivery.timeout >= 60 ? `${Math.round(delivery.timeout / 60)} 分钟` : `${delivery.timeout} 秒`;
+  return `${channel} · ${delivery.length} 位 · ${window}内有效${delivery.beginning ? ` · 以 ${delivery.beginning} 开头` : ""}`;
 }
 
 function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {

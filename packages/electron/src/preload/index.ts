@@ -8,6 +8,7 @@ import type {
   AuthEvent,
   AuthPromptInput,
   TelegramCredentialsInput,
+  AppCredentialsStatus,
   VersionedConfig,
   ConfigUpdateInput,
   DialogPageInput,
@@ -46,7 +47,9 @@ const tsSignerApi = {
   selectProfile: (name: string): Promise<WorkspaceSnapshot> =>
     invoke("accounts:select", name),
   logoutProfile: (): Promise<{ loggedOut: boolean }> => invoke("accounts:logout"),
-  startAuth: (credentials: TelegramCredentialsInput): Promise<{ authId: string }> =>
+  getAppCredentials: (): Promise<AppCredentialsStatus> => invoke("credentials:get"),
+  saveAppCredentials: (credentials: TelegramCredentialsInput): Promise<AppCredentialsStatus> => invoke("credentials:save", credentials),
+  startAuth: (credentials?: TelegramCredentialsInput): Promise<{ authId: string }> =>
     invoke("auth:start", credentials),
   submitAuth: (input: AuthPromptInput): Promise<void> => invoke("auth:submit", input),
   cancelAuth: (authId: string): Promise<void> => invoke("auth:cancel", authId),

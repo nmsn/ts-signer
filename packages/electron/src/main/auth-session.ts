@@ -19,6 +19,7 @@ type AuthCallbacks = {
 
 type Attempt = {
   authId: string;
+  profile: string;
   controller: AbortController;
   requestId: number;
   pending?: { requestId: number; resolve(value: string): void; reject(error: Error): void };
@@ -45,11 +46,12 @@ export class AuthSessionManager {
     return () => this.listeners.delete(listener);
   }
 
-  start(credentials: TelegramCredentialsInput): { authId: string } {
+  start(credentials: TelegramCredentialsInput, profile = ""): { authId: string } {
     const authId = randomUUID();
     const controller = new AbortController();
     const attempt: Attempt = {
       authId,
+      profile,
       controller,
       requestId: 0,
       task: Promise.resolve(),
@@ -95,6 +97,13 @@ export class AuthSessionManager {
 
   async cancelAll(): Promise<void> {
     await Promise.all([...this.attempts.keys()].map((authId) => this.cancel(authId)));
+  }
+
+  async cancelForProfile(profile: string): Promise<void> {
+    const authIds = [...this.attempts.values()]
+      .filter((attempt) => attempt.profile === profile)
+      .map((attempt) => attempt.authId);
+    await Promise.all(authIds.map((authId) => this.cancel(authId)));
   }
 
   private requestPrompt(attempt: Attempt, kind: AuthPromptKind): Promise<string> {

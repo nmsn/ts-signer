@@ -67,14 +67,15 @@ CLI 与 Electron 默认打开同一 workdir，开发启动仍使用 `./.dev-sign
 ├── config.json
 ├── history.sqlite
 ├── state.json                     # 可选，旧调度状态导入来源
-├── credentials.json               # 可选，Telegram API 凭据
 ├── session/
 │   └── telegram.session          # MTCute 登录会话
 ├── workdir.lock                   # 计划新增，每个 profile 一个
 └── accounts/<profile>/           # 命名档案，各自有上述业务文件
 ```
 
-默认 profile 使用 base workdir。SQLite 运行时可能在库旁生成 journal、WAL 或 SHM 文件。Unix 下 profile 根目录和 `session/` 以 `0700` 为目标，凭据、历史和备份以 `0600` 为目标。
+默认 profile 使用 base workdir。SQLite 运行时可能在库旁生成 journal、WAL 或 SHM 文件。Unix 下 profile 根目录和 `session/` 以 `0700` 为目标，历史与备份以 `0600` 为目标。
+
+Telegram API ID / API Hash 是应用级凭据，不再写入 profile：Electron 优先读取 `TG_API_ID`/`TG_API_HASH`（开发态从仓库根 `.env` 加载），否则读取 Electron userData 下的 `credentials.json`（`0600`）。设置 → 账号展示掩码值并允许更换，所有 profile 共用同一对凭据；档案目录只保留配置、历史与 session。CLI 仍按既有规则从环境变量或 profile 内 `credentials.json` 解析，保持兼容。
 
 #### 2.4.3 `history.sqlite` 的保存内容
 

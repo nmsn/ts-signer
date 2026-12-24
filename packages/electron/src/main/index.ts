@@ -7,7 +7,7 @@ import {
   protocol,
   type IpcMainInvokeEvent,
 } from "electron";
-import { CORE_VERSION, resolveWorkdir, saveCredentials, createTelegramClient, startTelegramClient, SignerRuntime, SqliteSignRecordStore } from "@ts-signer/core";
+import { CORE_VERSION, resolveWorkdir, createTelegramClient, startTelegramClient, SignerRuntime, SqliteSignRecordStore } from "@ts-signer/core";
 import { resolve, relative, isAbsolute, sep, join } from "node:path";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -18,6 +18,18 @@ import { RuntimeHost, type RuntimePort } from "./runtime-host.js";
 import { parseDateFilter } from "./history-filter.js";
 import { QuitGuard } from "./quit-guard.js";
 import type { DialogPageFilter } from "@ts-signer/core";
+
+function loadDevelopmentEnv(): void {
+  if (!process.env.ELECTRON_RENDERER_URL) return;
+  const candidates = [resolve(process.cwd(), ".env"), resolve(app.getAppPath(), ".env"), resolve(app.getAppPath(), "../../.env")];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    process.loadEnvFile(candidate);
+    return;
+  }
+}
+
+loadDevelopmentEnv();
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -86,6 +98,13 @@ function registerIpcHandlers(): void {
     return { loggedOut: await workspace.logoutProfile() };
   });
 
+  handleIpc("credentials:get", () => workspace.getAppCredentials());
+  handleIpc("credentials:save", (input: unknown) => {
+    const credentials = parseCredentials(input);
+    const saved = workspace.saveAppCredentials(credentials);
+    return saved;
+  });
+
   handleIpc("config:get", () => workspace.getConfig());
   handleIpc("chats:status", () => workspace.getChatStatuses());
   handleIpc("chats:latest-failed", () => workspace.getLatestFailedChatIds());
@@ -150,20 +169,22 @@ function registerIpcHandlers(): void {
     return workspace.createProfile(name);
   });
 
-  handleIpc("accounts:select", (name: unknown) => {
+  handleIpc("accounts:select", async (name: unknown) => {
     if (typeof name !== "string") {
       throw new IpcError("INVALID_ARGUMENT", "Profile name must be a string.");
     }
-    return Promise.all([authSessions.cancelAll(), runtimeHost.reset()]).then(() => workspace.selectProfile(name));
+    await Promise.all([authSessions.cancelForProfile(workspace.getSettings().activeProfile), runtimeHost.reset()]);
+    return workspace.selectProfile(name);
   });
 
   handleIpc("auth:start", (input: unknown) => {
-    if (!input || typeof input !== "object") throw new IpcError("INVALID_ARGUMENT", "Telegram credentials are required.");
-    const credentials = input as { apiId?: unknown; apiHash?: unknown };
-    if (!Number.isInteger(credentials.apiId) || Number(credentials.apiId) < 1 || typeof credentials.apiHash !== "string" || !credentials.apiHash.trim()) {
-      throw new IpcError("INVALID_ARGUMENT", "Enter a valid API ID and API hash.");
+    const provided = input === undefined ? undefined : parseCredentials(input);
+    const credentials = provided ?? workspace.getCredentials();
+    if (!credentials) {
+      throw new IpcError("CREDENTIALS_REQUIRED", "Enter the Telegram API ID and API hash first.");
     }
-    return authSessions.start({ apiId: Number(credentials.apiId), apiHash: credentials.apiHash.trim() });
+    if (provided) workspace.saveAppCredentials(provided);
+    return authSessions.start(credentials, workspace.getSettings().activeProfile);
   });
 
   handleIpc("auth:submit", (input: unknown) => {
@@ -179,6 +200,18 @@ function registerIpcHandlers(): void {
     if (typeof authId !== "string") throw new IpcError("INVALID_ARGUMENT", "Login attempt ID is required.");
     return authSessions.cancel(authId);
   });
+}
+
+function parseCredentials(input: unknown): { apiId: number; apiHash: string } {
+  if (!input || typeof input !== "object") {
+    throw new IpcError("INVALID_ARGUMENT", "Telegram credentials are required.");
+  }
+  const value = input as { apiId?: unknown; apiHash?: unknown };
+  const apiHash = typeof value.apiHash === "string" ? value.apiHash.trim() : "";
+  if (!Number.isInteger(value.apiId) || Number(value.apiId) < 1 || !/^[0-9a-f]{32}$/i.test(apiHash)) {
+    throw new IpcError("INVALID_ARGUMENT", "Enter a numeric API ID and a 32-character API hash.");
+  }
+  return { apiId: Number(value.apiId), apiHash };
 }
 
 function handleIpc<T>(
@@ -292,13 +325,13 @@ app.whenReady().then(async () => {
   workspace = new WorkspaceService({
     userDataPath: app.getPath("userData"),
     defaultWorkdir: resolveWorkdir(process.env.TS_SIGNER_WORKDIR),
-    ...(process.env.TS_SIGNER_SMOKE_FAKE_LOGOUT === "1" ? { logoutProvider: async (workdir: string) => {
+    ...(process.env.TS_SIGNER_SMOKE_FAKE_LOGOUT === "1" ? { logoutProvider: async (workdir: string, _credentials) => {
       const sessionFile = join(workdir, "session", "telegram.session");
       if (!fs.existsSync(sessionFile)) return false;
       fs.rmSync(sessionFile, { force: true });
       return true;
     } } : {}),
-    ...(process.env.TS_SIGNER_SMOKE_FAKE_DIALOGS === "1" ? { dialogPageProvider: async (_workdir, filter: DialogPageFilter) => {
+    ...(process.env.TS_SIGNER_SMOKE_FAKE_DIALOGS === "1" ? { dialogPageProvider: async (_workdir, _credentials, filter: DialogPageFilter) => {
       const all = Array.from({ length: 500 }, (_, index) => ({
         id: -100000 - index,
         name: `测试群组 ${String(index + 1).padStart(3, "0")}`,
@@ -316,7 +349,6 @@ app.whenReady().then(async () => {
   });
   authSessions = new AuthSessionManager(async (credentials, callbacks) => {
     const workdir = workspace.getSettings().activeWorkdir;
-    saveCredentials(workdir, credentials);
     if (process.env.TS_SIGNER_SMOKE_FAKE_AUTH === "1") {
       await callbacks.prompt("phone");
       callbacks.onCodeSent({ type: "app", timeout: 60, length: 5 });
@@ -326,7 +358,7 @@ app.whenReady().then(async () => {
       await callbacks.prompt("password");
       return { id: 42, firstName: "Smoke User" };
     }
-    const client = createTelegramClient(workdir);
+    const client = createTelegramClient(workdir, credentials);
     try {
       return await startTelegramClient(client, callbacks);
     } finally {
@@ -336,7 +368,7 @@ app.whenReady().then(async () => {
   authSessions.subscribe((event) => mainWindow?.webContents.send("auth:event", event));
   runtimeHost = new RuntimeHost(() => process.env.TS_SIGNER_SMOKE_FAKE_RUNTIME === "1"
     ? createSmokeRuntime(workspace.getSettings().activeWorkdir)
-    : new SignerRuntime({ workdir: workspace.getSettings().activeWorkdir, config: workspace.getConfig().config }));
+    : new SignerRuntime({ workdir: workspace.getSettings().activeWorkdir, config: workspace.getConfig().config, credentials: workspace.getCredentials() ?? undefined }));
   runtimeHost.subscribe((event) => mainWindow?.webContents.send("runtime:event", event));
   quitGuard = new QuitGuard({
     getActiveRun: () => {

@@ -54,6 +54,20 @@ describe("WorkspaceService", () => {
     expect(reopened.getSnapshot().baseWorkdir).toBe(baseWorkdir);
   });
 
+  it("stores app credentials outside profile directories", () => {
+    const userDataPath = tempDirectory();
+    const baseWorkdir = path.join(tempDirectory(), "signer-data");
+    const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: baseWorkdir });
+
+    expect(workspace.getAppCredentials()).toBeNull();
+    const saved = workspace.saveAppCredentials({ apiId: 6111111, apiHash: "a".repeat(32) });
+
+    expect(saved).toEqual({ apiId: "6111111", apiHash: "aaaaaaaa" + "\u2026" + "aaaa", source: "file" });
+    expect(workspace.getAppCredentials()).toEqual(saved);
+    expect(fs.existsSync(path.join(userDataPath, "credentials.json"))).toBe(true);
+    expect(fs.existsSync(path.join(baseWorkdir, "credentials.json"))).toBe(false);
+  });
+
   it("rejects selecting a profile that does not exist", () => {
     const userDataPath = tempDirectory();
     const workspace = new WorkspaceService({ userDataPath, defaultWorkdir: tempDirectory() });
@@ -110,7 +124,7 @@ describe("WorkspaceService", () => {
 
     await workspace.listDialogs(filter);
 
-    expect(dialogPageProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"), filter);
+    expect(dialogPageProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"), null, filter);
   });
 
   it("queries history and daily stats, while keeping clear and checkpoint reset independent", async () => {
@@ -182,7 +196,7 @@ describe("WorkspaceService", () => {
 
     await expect(workspace.logoutProfile()).resolves.toBe(true);
 
-    expect(logoutProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"));
+    expect(logoutProvider).toHaveBeenCalledWith(path.join(baseWorkdir, "accounts", "personal"), null);
   });
 
   it("reports the latest run status for each configured chat using the configured timezone", async () => {

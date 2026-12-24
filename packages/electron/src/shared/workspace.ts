@@ -14,6 +14,7 @@ export type WorkspaceSnapshot = {
 };
 
 export type TelegramCredentialsInput = { apiId: number; apiHash: string };
+export type AppCredentialsStatus = { apiId: string; apiHash: string; source: "env" | "file" } | null;
 export type AuthPromptEvent = {
   type: "auth-prompt";
   authId: string;

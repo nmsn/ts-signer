@@ -15,6 +15,11 @@ import {
   type SignerConfig,
   createTelegramClient,
   logoutAccountProfile,
+  loadAppCredentials,
+  saveAppCredentials,
+  maskAppCredentials,
+  type TelegramCredentials,
+  type MaskedAppCredentials,
   listDialogPage,
   type DialogPage,
   type DialogPageFilter,
@@ -53,20 +58,39 @@ type WorkspaceSettings = {
 export class WorkspaceService {
   private readonly settingsPath: string;
   private settings: Required<WorkspaceSettings>;
-  private readonly dialogPageProvider: (workdir: string, filter: DialogPageFilter) => Promise<DialogPage>;
-  private readonly logoutProvider: (workdir: string) => Promise<boolean>;
+  private readonly dialogPageProvider: (workdir: string, credentials: TelegramCredentials | null, filter: DialogPageFilter) => Promise<DialogPage>;
+  private readonly logoutProvider: (workdir: string, credentials: TelegramCredentials | null) => Promise<boolean>;
+  private readonly userDataPath: string;
 
   constructor(options: {
     userDataPath: string;
     defaultWorkdir?: string;
-    dialogPageProvider?: (workdir: string, filter: DialogPageFilter) => Promise<DialogPage>;
-    logoutProvider?: (workdir: string) => Promise<boolean>;
+    dialogPageProvider?: (workdir: string, credentials: TelegramCredentials | null, filter: DialogPageFilter) => Promise<DialogPage>;
+    logoutProvider?: (workdir: string, credentials: TelegramCredentials | null) => Promise<boolean>;
   }) {
+    this.userDataPath = options.userDataPath;
     this.settingsPath = path.join(options.userDataPath, "settings.json");
     this.settings = this.readSettings(options.defaultWorkdir);
     this.dialogPageProvider = options.dialogPageProvider ?? loadTelegramDialogs;
-    this.logoutProvider = options.logoutProvider ?? logoutAccountProfile;
+    this.logoutProvider = options.logoutProvider ?? ((workdir, credentials) => logoutAccountProfile(workdir, credentials ?? undefined));
     this.persistSettings();
+  }
+
+  getAppCredentials(): MaskedAppCredentials | null {
+    const credentials = loadAppCredentials({ userDataPath: this.userDataPath });
+    return credentials ? maskAppCredentials(credentials) : null;
+  }
+
+  getCredentials(): TelegramCredentials | null {
+    return loadAppCredentials({ userDataPath: this.userDataPath });
+  }
+
+  saveAppCredentials(credentials: TelegramCredentials): MaskedAppCredentials {
+    try {
+      return maskAppCredentials(saveAppCredentials(this.userDataPath, credentials));
+    } catch (error) {
+      throw new WorkspaceError("CREDENTIALS_INVALID", error instanceof Error ? error.message : String(error));
+    }
   }
 
   getSnapshot(): WorkspaceSnapshot {
@@ -131,7 +155,7 @@ export class WorkspaceService {
   }
 
   listDialogs(filter: DialogPageFilter): Promise<DialogPage> {
-    return this.dialogPageProvider(this.getSettings().activeWorkdir, filter);
+    return this.dialogPageProvider(this.getSettings().activeWorkdir, this.getCredentials(), filter);
   }
 
   async listHistory(filter: RunFilter): Promise<SignHistoryPage> {
@@ -259,7 +283,8 @@ export class WorkspaceService {
 
   async logoutProfile(): Promise<boolean> {
     const workdir = this.getSettings().activeWorkdir;
-    return withWorkdirLock(workdir, () => this.logoutProvider(workdir));
+    const credentials = this.getCredentials();
+    return withWorkdirLock(workdir, () => this.logoutProvider(workdir, credentials));
   }
 
   private readSettings(defaultWorkdir?: string): Required<WorkspaceSettings> {
@@ -314,8 +339,8 @@ function revisionOf(content: Buffer): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-async function loadTelegramDialogs(workdir: string, filter: DialogPageFilter): Promise<DialogPage> {
-  const client = createTelegramClient(workdir);
+async function loadTelegramDialogs(workdir: string, credentials: TelegramCredentials | null, filter: DialogPageFilter): Promise<DialogPage> {
+  const client = createTelegramClient(workdir, credentials ?? undefined);
   try {
     await client.start();
     return await listDialogPage(client, filter);

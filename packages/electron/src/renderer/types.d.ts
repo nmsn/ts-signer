@@ -6,6 +6,7 @@ import type {
   AuthEvent,
   AuthPromptInput,
   TelegramCredentialsInput,
+  AppCredentialsStatus,
   VersionedConfig,
   ConfigUpdateInput,
   DialogPageInput,
@@ -29,7 +30,9 @@ declare global {
       createProfile(name: string): Promise<WorkspaceSnapshot>;
       selectProfile(name: string): Promise<WorkspaceSnapshot>;
       logoutProfile(): Promise<{ loggedOut: boolean }>;
-      startAuth(credentials: TelegramCredentialsInput): Promise<{ authId: string }>;
+      getAppCredentials(): Promise<AppCredentialsStatus>;
+      saveAppCredentials(credentials: TelegramCredentialsInput): Promise<AppCredentialsStatus>;
+      startAuth(credentials?: TelegramCredentialsInput): Promise<{ authId: string }>;
       submitAuth(input: AuthPromptInput): Promise<void>;
       cancelAuth(authId: string): Promise<void>;
       onAuthEvent(listener: (event: AuthEvent) => void): () => void;

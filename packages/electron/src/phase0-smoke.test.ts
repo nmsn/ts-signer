@@ -158,6 +158,26 @@ describe("Electron Phase 0", () => {
     expect(events.at(-1)).toMatchObject({ type: "auth-finished", user: { id: 42, firstName: "Smoke User" } });
   }, 30_000);
 
+  it("shows app-level credentials and logs in without re-entering them", async () => {
+    const userDataPath = await makeTemporaryDirectory("ts-signer-electron-credentials-");
+    const workdir = await makeTemporaryDirectory("ts-signer-electron-credentials-data-");
+    const remoteDebuggingPort = await getAvailablePort();
+    const child = spawn(electronBinary, ["--no-sandbox", "--disable-gpu", "--remote-allow-origins=*", `--remote-debugging-port=${remoteDebuggingPort}`, `--user-data-dir=${userDataPath}`, packageRoot], {
+      cwd: packageRoot,
+      detached: process.platform !== "win32",
+      env: { ...process.env, TS_SIGNER_SMOKE_TEST: "1", TS_SIGNER_SMOKE_USER_DATA: userDataPath, TS_SIGNER_WORKDIR: workdir, TS_SIGNER_SMOKE_FAKE_AUTH: "1", TG_API_ID: "6111111", TG_API_HASH: "b".repeat(32) },
+    });
+    runningChildren.push(child);
+    const target = await waitForRendererTarget(child, remoteDebuggingPort, () => "");
+    await delay(500);
+    const result = await callCredentialsFlow(target.webSocketDebuggerUrl);
+    expect(result.maskedId).toBe("6111111");
+    expect(result.maskedHash).toBe(`${"b".repeat(8)}…${"b".repeat(4)}`);
+    expect(result.source).toBe("env");
+    expect(result.visibleInUi).toBe(true);
+    expect(result.authStartedWithoutInput).toBe(true);
+  }, 30_000);
+
   it("pages, searches, and saves versioned config through the renderer preload bridge", async () => {
     const userDataPath = await makeTemporaryDirectory("ts-signer-electron-config-");
     const workdir = await makeTemporaryDirectory("ts-signer-electron-config-data-");
@@ -896,6 +916,48 @@ async function callLogoutFlow(webSocketUrl: string): Promise<{ statusLabelBefore
       });
       socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
     }) as Promise<{ statusLabelBefore: string; statusLabelAfter: string; hasSessionBefore: boolean; scheduledPhase: string; loggedOut: boolean; phaseAfter: string; staleAuthRejected: boolean; hasSessionAfter: boolean }>;
+  } finally {
+    socket.close();
+  }
+}
+
+async function callCredentialsFlow(webSocketUrl: string): Promise<{ maskedId: string; maskedHash: string; source: string; visibleInUi: boolean; authStartedWithoutInput: boolean }> {
+  const socket = new WebSocket(webSocketUrl);
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("Could not connect to renderer")), { once: true });
+  });
+  try {
+    const expression = `new Promise(async (resolve, reject) => {
+      try {
+        const waitFor = async predicate => { for (let tries = 0; tries < 160; tries++) { if (await predicate()) return true; await new Promise(done => setTimeout(done, 25)); } return false; };
+        const credentials = await window.tsSigner.getAppCredentials();
+        document.querySelector('[data-page-nav="settings"]')?.click();
+        await waitFor(() => [...document.querySelectorAll('.settings-nav button')].find(button => button.textContent === '账号'));
+        [...document.querySelectorAll('.settings-nav button')].find(button => button.textContent === '账号')?.click();
+        const visibleInUi = await waitFor(() => Boolean(document.querySelector('[data-testid="app-credentials"]')));
+        let authStartedWithoutInput = false;
+        const unsubscribe = window.tsSigner.onAuthEvent(event => {
+          if (event.type === 'auth-prompt' && event.kind === 'phone') { authStartedWithoutInput = true; unsubscribe(); void window.tsSigner.cancelAuth(event.authId); }
+        });
+        await window.tsSigner.startAuth();
+        await waitFor(() => authStartedWithoutInput);
+        unsubscribe();
+        resolve({ maskedId: credentials?.apiId ?? '', maskedHash: credentials?.apiHash ?? '', source: credentials?.source ?? '', visibleInUi, authStartedWithoutInput });
+      } catch (error) { reject(error); }
+    })`;
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Credentials flow timed out")), 15_000);
+      socket.addEventListener("message", function onMessage(event) {
+        const response = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } };
+        if (response.id !== 1) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        if (response.result?.exceptionDetails) reject(new Error(response.result.exceptionDetails.text));
+        else resolve(response.result?.result?.value);
+      });
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }) as Promise<{ maskedId: string; maskedHash: string; source: string; visibleInUi: boolean; authStartedWithoutInput: boolean }>;
   } finally {
     socket.close();
   }
